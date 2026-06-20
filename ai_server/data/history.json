@@ -1,0 +1,352 @@
+[
+    {
+        "timestamp": "2026-06-06 14:46:31",
+        "prediction": "paper",
+        "confidence": 87.26,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144631.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:46:20",
+        "prediction": "paper",
+        "confidence": 93.69,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144620.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:46:13",
+        "prediction": "paper",
+        "confidence": 91.48,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144613.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:46:06",
+        "prediction": "paper",
+        "confidence": 89.19,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144606.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:45:59",
+        "prediction": "plastic",
+        "confidence": 87.7,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_144559.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:45:50",
+        "prediction": "plastic",
+        "confidence": 91.7,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_144550.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:42:33",
+        "prediction": "paper",
+        "confidence": 90.23,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144233.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:42:02",
+        "prediction": "paper",
+        "confidence": 67.51,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144202.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:41:28",
+        "prediction": "paper",
+        "confidence": 85.71,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_144128.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:41:04",
+        "prediction": "other",
+        "confidence": 48.51,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_144104.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:40:42",
+        "prediction": "plastic",
+        "confidence": 91.37,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_144042.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:40:16",
+        "prediction": "plastic",
+        "confidence": 91.72,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_144016.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:39:14",
+        "prediction": "other",
+        "confidence": 55.63,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_143914.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:38:51",
+        "prediction": "other",
+        "confidence": 45.34,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_143851.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:38:41",
+        "prediction": "paper",
+        "confidence": 89.53,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143841.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:38:25",
+        "prediction": "paper",
+        "confidence": 82.01,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143825.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:38:09",
+        "prediction": "other",
+        "confidence": 51.23,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_143809.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:37:48",
+        "prediction": "plastic",
+        "confidence": 79.2,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143747.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:37:25",
+        "prediction": "plastic",
+        "confidence": 82.47,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143725.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:37:16",
+        "prediction": "paper",
+        "confidence": 76.37,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143716.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:37:06",
+        "prediction": "paper",
+        "confidence": 64.01,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143706.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:36:51",
+        "prediction": "plastic",
+        "confidence": 92.84,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143651.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:36:28",
+        "prediction": "plastic",
+        "confidence": 91.62,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143628.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:36:19",
+        "prediction": "plastic",
+        "confidence": 91.96,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143619.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:36:09",
+        "prediction": "plastic",
+        "confidence": 94.61,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143609.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:35:57",
+        "prediction": "plastic",
+        "confidence": 93.91,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143557.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:35:41",
+        "prediction": "plastic",
+        "confidence": 90.72,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143541.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:35:19",
+        "prediction": "plastic",
+        "confidence": 92.67,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_143519.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:35:10",
+        "prediction": "paper",
+        "confidence": 76.99,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143510.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:34:53",
+        "prediction": "paper",
+        "confidence": 86.22,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143453.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:34:38",
+        "prediction": "paper",
+        "confidence": 72.03,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143438.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:32:37",
+        "prediction": "paper",
+        "confidence": 89.19,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143237.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:32:28",
+        "prediction": "paper",
+        "confidence": 90.47,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143228.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:31:43",
+        "prediction": "paper",
+        "confidence": 93.96,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143143.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:31:31",
+        "prediction": "paper",
+        "confidence": 93.41,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143131.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:31:18",
+        "prediction": "paper",
+        "confidence": 90.35,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_143118.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:20:49",
+        "prediction": "paper",
+        "confidence": 94.15,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_142049.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:07:40",
+        "prediction": "paper",
+        "confidence": 69.46,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_140740.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:07:26",
+        "prediction": "paper",
+        "confidence": 82.06,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_140726.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:07:08",
+        "prediction": "other",
+        "confidence": 44.52,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_140708.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:06:40",
+        "prediction": "metal",
+        "confidence": 61.74,
+        "label_vi": "Kim Loại 🥫",
+        "image_url": "/uploads/capture_20260606_140640.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:06:25",
+        "prediction": "plastic",
+        "confidence": 73.32,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_140625.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:05:10",
+        "prediction": "paper",
+        "confidence": 87.83,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_140510.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:01:36",
+        "prediction": "paper",
+        "confidence": 68.65,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_140136.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:01:08",
+        "prediction": "other",
+        "confidence": 42.54,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_140108.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:00:54",
+        "prediction": "other",
+        "confidence": 48.21,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_140054.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 14:00:14",
+        "prediction": "plastic",
+        "confidence": 75.29,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_140014.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 13:59:47",
+        "prediction": "paper",
+        "confidence": 89.3,
+        "label_vi": "Giấy 📄",
+        "image_url": "/uploads/capture_20260606_135947.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 13:47:11",
+        "prediction": "other",
+        "confidence": 40.58,
+        "label_vi": "Khác ❓",
+        "image_url": "/uploads/capture_20260606_134711.jpg"
+    },
+    {
+        "timestamp": "2026-06-06 13:44:10",
+        "prediction": "plastic",
+        "confidence": 93.53,
+        "label_vi": "Nhựa ♻️",
+        "image_url": "/uploads/capture_20260606_134410.jpg"
+    }
+]

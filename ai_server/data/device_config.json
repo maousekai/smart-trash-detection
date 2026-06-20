@@ -1,0 +1,19 @@
+{
+    "wifi_ssid": "Pass",
+    "wifi_password": "12345678",
+    "server_host": "10.28.149.33:5000",
+    "cam_host": "10.28.149.14",
+    "trash_threshold": 18,
+    "devices": {
+        "controller": {
+            "status": "online",
+            "ip": "172.16.1.200",
+            "last_seen": "2026-06-04 22:31:45"
+        },
+        "camera": {
+            "status": "online",
+            "ip": "10.28.149.14",
+            "last_seen": "2026-06-06 14:44:27"
+        }
+    }
+}

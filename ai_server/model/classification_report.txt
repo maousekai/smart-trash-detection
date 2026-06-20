@@ -1,0 +1,12 @@
+CLASSIFICATION REPORT — Trash Classifier (PyTorch GPU)
+==================================================
+
+              precision    recall  f1-score   support
+
+       metal     0.9132    0.9800    0.9455       451
+       paper     0.9743    0.9598    0.9670       672
+     plastic     0.9566    0.9064    0.9308       438
+
+    accuracy                         0.9507      1561
+   macro avg     0.9481    0.9488    0.9478      1561
+weighted avg     0.9517    0.9507    0.9506      1561

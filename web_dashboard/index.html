@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Trash AI Dashboard — Thùng Rác Phân Loại Thông Minh</title>
+  <!-- Google Fonts: Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Background Decorative Blurs -->
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-logo">
+        <i class="fa-solid fa-dumpster-fire logo-icon"></i>
+        <div>
+          <h1>IoT Trash AI</h1>
+          <p>Hệ Thống Phân Loại & Giám Sát Rác Thải Real-time</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <div class="status-indicator">
+          <span class="pulse-dot"></span>
+          <span class="status-text">Server Live</span>
+        </div>
+        <div class="status-clock" id="live-clock">--:--:--</div>
+        <button class="settings-btn" id="settings-toggle" title="Cấu hình thiết bị">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Settings Overlay Panel -->
+    <div class="settings-overlay hidden" id="settings-overlay">
+      <div class="settings-panel card" id="settings-panel">
+        <div class="settings-header">
+          <div class="settings-title">
+            <i class="fa-solid fa-gear"></i> Cấu Hình Thiết Bị IoT
+          </div>
+          <button class="settings-close-btn" id="settings-close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <form id="device-config-form" autocomplete="off">
+          <!-- WiFi Section -->
+          <div class="config-section">
+            <div class="config-section-label"><i class="fa-solid fa-wifi"></i> Kết nối WiFi</div>
+            <div class="config-row">
+              <div class="config-field">
+                <label for="cfg-wifi-ssid">Tên WiFi (SSID)</label>
+                <input type="text" id="cfg-wifi-ssid" placeholder="Ví dụ: MyHomeWiFi" />
+              </div>
+              <div class="config-field">
+                <label for="cfg-wifi-password">Mật khẩu WiFi</label>
+                <div class="password-wrapper">
+                  <input type="password" id="cfg-wifi-password" placeholder="Nhập mật khẩu WiFi" />
+                  <button type="button" class="toggle-pw-btn" id="toggle-pw"><i class="fa-solid fa-eye"></i></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Server Section -->
+          <div class="config-section">
+            <div class="config-section-label"><i class="fa-solid fa-server"></i> Kết nối Server</div>
+            <div class="config-row">
+              <div class="config-field">
+                <label for="cfg-server-host">AI Server (IP:Port)</label>
+                <input type="text" id="cfg-server-host" placeholder="Ví dụ: 192.168.1.100:5000" />
+              </div>
+              <div class="config-field">
+                <label for="cfg-cam-host">ESP32-CAM Host</label>
+                <input type="text" id="cfg-cam-host" placeholder="esp32cam.local hoặc IP" />
+              </div>
+            </div>
+            <div class="config-row">
+              <div class="config-field">
+                <label for="cfg-trash-threshold">Ngưỡng nhận rác (cm)</label>
+                <input type="number" id="cfg-trash-threshold" min="3" max="40" placeholder="15" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Device Status -->
+          <div class="config-section">
+            <div class="config-section-label"><i class="fa-solid fa-microchip"></i> Trạng Thái Thiết Bị</div>
+            <div class="device-status-grid">
+              <div class="device-status-card" id="device-controller">
+                <div class="device-icon"><i class="fa-solid fa-microchip"></i></div>
+                <div class="device-info">
+                  <div class="device-name">ESP32 Controller</div>
+                  <div class="device-ip" id="controller-ip">Chưa kết nối</div>
+                </div>
+                <div class="device-dot offline" id="controller-dot"></div>
+              </div>
+              <div class="device-status-card" id="device-camera">
+                <div class="device-icon"><i class="fa-solid fa-camera"></i></div>
+                <div class="device-info">
+                  <div class="device-name">ESP32-CAM</div>
+                  <div class="device-ip" id="camera-ip">Chưa kết nối</div>
+                </div>
+                <div class="device-dot offline" id="camera-dot"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="config-actions">
+            <button type="button" class="config-btn secondary" id="settings-cancel">Hủy</button>
+            <button type="submit" class="config-btn primary" id="settings-save">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Cấu Hình
+            </button>
+          </div>
+
+          <div class="config-save-status hidden" id="config-save-status">
+            <i class="fa-solid fa-circle-check"></i> Đã lưu cấu hình thành công!
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main Grid Dashboard -->
+    <main class="dashboard-grid">
+      
+      <!-- Row 1: Bin Level Gauges (4 Compartments) -->
+      <section class="bin-levels-section card">
+        <div class="section-title">
+          <i class="fa-solid fa-chart-simple"></i> Mức Rác Trong Các Ngăn (Realtime)
+        </div>
+        <div class="gauges-container">
+          <!-- Ngăn 1: Giấy -->
+          <div class="gauge-card" id="bin-paper">
+            <div class="gauge-outer">
+              <svg class="gauge-svg" viewBox="0 0 100 100">
+                <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+                <circle class="gauge-bar bar-paper" cx="50" cy="50" r="40" style="stroke-dashoffset: 251.2;"></circle>
+              </svg>
+              <div class="gauge-val">0%</div>
+            </div>
+            <div class="gauge-label"><i class="fa-solid fa-newspaper text-blue"></i> Giấy (📄)</div>
+          </div>
+
+          <!-- Ngăn 2: Kim Loại -->
+          <div class="gauge-card" id="bin-metal">
+            <div class="gauge-outer">
+              <svg class="gauge-svg" viewBox="0 0 100 100">
+                <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+                <circle class="gauge-bar bar-metal" cx="50" cy="50" r="40" style="stroke-dashoffset: 251.2;"></circle>
+              </svg>
+              <div class="gauge-val">0%</div>
+            </div>
+            <div class="gauge-label"><i class="fa-solid fa-magnet text-green"></i> Kim Loại (🥫)</div>
+          </div>
+
+          <!-- Ngăn 3: Nhựa -->
+          <div class="gauge-card" id="bin-plastic">
+            <div class="gauge-outer">
+              <svg class="gauge-svg" viewBox="0 0 100 100">
+                <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+                <circle class="gauge-bar bar-plastic" cx="50" cy="50" r="40" style="stroke-dashoffset: 251.2;"></circle>
+              </svg>
+              <div class="gauge-val">0%</div>
+            </div>
+            <div class="gauge-label"><i class="fa-solid fa-recycle text-yellow"></i> Nhựa (♻️)</div>
+          </div>
+
+          <!-- Ngăn 4: Khác -->
+          <div class="gauge-card" id="bin-other">
+            <div class="gauge-outer">
+              <svg class="gauge-svg" viewBox="0 0 100 100">
+                <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+                <circle class="gauge-bar bar-other" cx="50" cy="50" r="40" style="stroke-dashoffset: 251.2;"></circle>
+              </svg>
+              <div class="gauge-val">0%</div>
+            </div>
+            <div class="gauge-label"><i class="fa-solid fa-question-circle text-red"></i> Khác (❓)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 2 Column 1: Live Feed & Prediction -->
+      <div class="dashboard-col left-col">
+        <!-- Camera & Upload Card -->
+        <section class="camera-card card">
+          <div class="section-title flex-between">
+            <div class="title-text">
+              <i class="fa-solid fa-camera"></i> Nhận Diện Rác Thải
+            </div>
+            <div class="card-tabs">
+              <button class="tab-btn active" id="tab-live"><i class="fa-solid fa-video"></i> Camera</button>
+              <button class="tab-btn" id="tab-upload"><i class="fa-solid fa-upload"></i> Tải Ảnh Lên</button>
+            </div>
+          </div>
+          
+          <!-- Tab 1: Live Stream Preview -->
+          <div class="tab-content" id="content-live">
+            <div class="camera-stream-wrapper">
+              <img src="/uploads/latest.jpg" id="latest-image" alt="Chưa có ảnh chụp" onerror="this.src='https://placehold.co/600x450/111122/ffffff?text=Waiting+for+capture...'">
+              <div class="stream-badge"><i class="fa-solid fa-video"></i> LATEST CAMERA CAPTURE</div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Upload local image to test -->
+          <div class="tab-content hidden" id="content-upload">
+            <div class="upload-dropzone" id="dropzone">
+              <input type="file" id="file-input" accept="image/*" style="display: none;">
+              <div class="dropzone-prompt" id="dropzone-prompt">
+                <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+                <p class="upload-text">Kéo thả ảnh rác vào đây hoặc <span class="browse-btn" id="browse-btn">chọn từ máy</span></p>
+                <p class="upload-subtext">Hỗ trợ JPG, JPEG, PNG</p>
+              </div>
+              <div class="preview-container hidden" id="preview-container">
+                <img id="upload-preview" src="" alt="Preview">
+                <div class="preview-overlay">
+                  <div class="loader hidden" id="upload-loader"></div>
+                  <button class="remove-preview-btn" id="remove-preview" title="Xóa ảnh"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Prediction Result -->
+        <section class="prediction-card card" id="prediction-result-card">
+          <div class="section-title">
+            <i class="fa-solid fa-brain"></i> Kết Quả Phân Tích Từ Server AI
+          </div>
+          <div class="prediction-content">
+            <div class="pred-label-container">
+              <div class="pred-text" id="pred-class-text">Đang Chờ Rác...</div>
+              <div class="pred-confidence-badge" id="pred-confidence-val">--%</div>
+            </div>
+            <div class="progress-bar-container">
+              <div class="progress-bar" id="pred-progress-bar" style="width: 0%;"></div>
+            </div>
+            <div class="pred-meta">
+              <span id="pred-time-text"><i class="fa-regular fa-clock"></i> Chưa cập nhật</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Row 2 Column 2: Statistics & Charts -->
+      <div class="dashboard-col right-col">
+        <section class="charts-card card">
+          <div class="section-title">
+            <i class="fa-solid fa-chart-pie"></i> Thống Kê Số Lượng Rác Phân Loại
+          </div>
+          <div class="charts-container">
+            <div class="chart-wrapper donut-wrapper">
+              <canvas id="donutChart"></canvas>
+            </div>
+            <div class="chart-wrapper bar-wrapper">
+              <canvas id="barChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Row 3: History Table -->
+      <section class="history-section card">
+        <div class="section-title">
+          <i class="fa-solid fa-history"></i> Nhật Ký Hoạt Động Gần Đây
+        </div>
+        <div class="table-wrapper">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th><i class="fa-regular fa-clock"></i> Thời Gian</th>
+                <th><i class="fa-regular fa-image"></i> Ảnh Chụp</th>
+                <th><i class="fa-solid fa-tags"></i> Phân Loại</th>
+                <th><i class="fa-solid fa-percent"></i> Độ Tin Cậy</th>
+                <th><i class="fa-solid fa-circle-check"></i> Trạng Thái</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body">
+              <tr>
+                <td colspan="5" class="empty-table">Đang đợi dữ liệu lịch sử từ máy chủ...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>&copy; 2026 IoT Trash AI Project. Designed for advanced sustainability.</p>
+    </footer>
+  </div>
+
+  <!-- Custom Script -->
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+Pillow
+numpy
+scikit-learn
+matplotlib
+opencv-python
+requests
+torch
+torchvision
+torchaudio

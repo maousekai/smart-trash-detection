@@ -1,69 +1,62 @@
-# Hai mô hình CNN phân loại rác
+# Huấn luyện và đánh giá hai CNN
 
-## Demo trên web
+[Chạy trên Colab](https://colab.research.google.com/drive/11iBevXaRv599544d8Yd0YLvheReupUFv?usp=sharing) · [Notebook](../SmartTrash.ipynb) · [Checkpoint định kỳ](../colab_checkpoints)
 
-Xem [cách khởi động](../README.md). Trình duyệt gửi một ảnh tại `POST /predict`, trường multipart `image`. Ứng dụng đọc tối đa 12 MiB và kiểm tra kích thước tối đa 30 megapixel. Ảnh không hợp lệ trả HTTP 400, quá giới hạn trả HTTP 413. Các nhãn gồm pin, bìa carton, thủy tinh, kim loại, giấy, nhựa và rác khác. Lớp cuối gộp quần áo, giày, rác sinh học và nhãn `trash`.
+## Dùng lại trọng số
 
-```bash
-curl -F "image=@photo.jpg" http://localhost:5000/predict
-```
-
-`models` chứa hai kết quả, `agreement` cho biết hai nhãn có khớp hay không. Các trường `prediction`, `confidence` và `label_vi` ở cấp ngoài ứng với mô hình chính, chọn theo macro-F1 validation. Điểm softmax thể hiện mức tin cậy của mô hình với từng ảnh. Hai mô hình có thể cùng dự đoán sai, đặc biệt khi vật liệu có hình dạng tương tự.
-
-## Nạp checkpoint trên CPU
-
-Chạy từ thư mục gốc, với ảnh của bạn ở `photo.jpg`. Mỗi file PT chứa đủ trọng số, nhãn và cấu hình. Giữ các file JSON cạnh checkpoint để kiểm tra SHA-256 trước khi nạp.
+Đặt ảnh trong thư mục gốc với tên `photo.jpg`. Mỗi tệp PT chứa trọng số, nhãn và cấu hình. Các tệp JSON dùng để kiểm tra SHA-256 và nạp chính sách suy luận.
 
 ```python
 from PIL import Image
 from ai_server.model import TrashClassifier
 
 with Image.open("photo.jpg") as image:
-    for name in ("mini_vgg", "shufflenet_v2_x0_5"):
+    for name in ("resnet18", "mobilenet_v3_small"):
         model = TrashClassifier(name, device="cpu")
         label, confidence, title = model.predict(image)
         print(name, title, f"{confidence:.1%}")
 ```
 
-`TrashClassifier()` tự chọn [mô hình tốt nhất trên validation](model/scratch/selected.json). Ảnh được xoay theo EXIF, chuyển RGB, thu về 224 × 224 như bước chuẩn bị dữ liệu rồi về 64 × 64 và chuẩn hóa về [-1, 1]. Không cần internet để suy luận sau khi đã cài các gói Python.
+`TrashClassifier()` tự chọn [mô hình tốt nhất trên validation](model/colab/selected.json). Ảnh được xoay theo EXIF, chuyển RGB, thu về 224 × 224 như bước chuẩn bị dữ liệu rồi về 64 × 64 và chuẩn hóa về [-1, 1]. Không cần internet để suy luận sau khi đã cài các gói Python.
 
 ## Kiến trúc và quy trình
 
-[Danh mục CNN của TorchVision](https://docs.pytorch.org/vision/stable/models.html) gồm AlexNet, VGG, ResNet, DenseNet, EfficientNet, MobileNet và ShuffleNet. Thí nghiệm dùng đúng hai kiến trúc và khởi tạo ngẫu nhiên toàn bộ trọng số.
+Hai mạng tự xây trong [scratch.py](scratch.py) với trọng số khởi tạo ngẫu nhiên. Các kiến trúc tham khảo gồm [MobileNet](https://arxiv.org/abs/1905.02244), [ResNet](https://arxiv.org/abs/1512.03385) và [các họ CNN khác](https://docs.pytorch.org/vision/stable/models.html).
 
 | Mô hình | Cách xây dựng | Tham số |
 | --- | --- | ---: |
-| [ShuffleNetV2 ×0.5](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.shufflenet_v2_x0_5.html) | Gọi hàm có sẵn với `weights=None` và 7 đầu ra | 348.967 |
-| [MiniVGG](scratch.py) | Tự xây theo ý tưởng [VGG](https://arxiv.org/abs/1409.1556). Bốn khối có 16, 32, 64 và 96 kênh. Mỗi khối lặp Conv 3×3, BatchNorm và ReLU hai lần rồi MaxPool. Cuối mạng là global average pooling, dropout 0,25 và lớp tuyến tính | 211.607 |
+| ResNet-18 | Baseline với 8 khối residual chia thành 4 tầng, mỗi tầng 2 khối. Giảm chiều rộng còn 1/4 với 16, 32, 64, 128 kênh và dùng Conv 3×3 thay cho phần đầu 7×7 để giữ chi tiết ảnh nhỏ | 701.079 |
+| MobileNetV3-Small | 11 khối residual đảo với tích chập depthwise 3×3 và 5×5. Có 9 khối dùng squeeze-and-excitation. Đầu ra qua 576 kênh, global average pooling, lớp 1.024 nút, Hard-Swish, dropout 0,20 và lớp phân loại | 1.525.031 |
 
 ```mermaid
 flowchart TD
-  A[Ba bộ ảnh] --> B[Gộp ảnh trùng và bỏ nhóm xung đột]
-  B --> C[Chia theo từng lớp]
+  A[Ba kho Kaggle] --> B[Gộp ảnh trùng và bỏ nhóm xung đột]
+  B --> C[Chia theo lớp]
   C --> D[Train · 10.331 ảnh]
   C --> E[Validation · 1.292 ảnh]
   C --> F[Test · 1.294 ảnh]
-  D --> G[Cân bằng và tăng cường dữ liệu]
-  G --> H[ShuffleNetV2]
-  G --> I[MiniVGG]
-  H --> J[Chọn checkpoint theo macro-F1]
+  P[Commons · 210 ảnh] --> Q[Tạo 1.260 mẫu]
+  Q --> G[Cân bằng · 1.655 lượt mỗi lớp]
+  D --> G
+  G --> H[MobileNetV3-Small]
+  G --> I[ResNet-18]
+  H --> J[Chọn checkpoint và cấu hình suy luận]
   I --> J
   E --> J
-  J --> K[Đánh giá hai checkpoint đã chọn]
+  J --> K[Đánh giá hai mạng]
   F --> K
-  K --> L[Web và báo cáo]
+  K --> L[Đọc trọng số và dự đoán trên Colab]
 ```
 
-## Tái tạo tập dữ liệu
+## Tái tạo dữ liệu
 
-Cài thêm các gói bằng `python -m pip install scikit-learn matplotlib`. Tải ba kho ZIP vào thư mục `.training-data` ở gốc repo. Lệnh dưới đây dùng PowerShell.
+Chạy từ thư mục gốc với Python 3.12. Lần thực nghiệm dùng PyTorch 2.6.0 CPU và Pillow 13.0.0. Các lệnh sau tải ba kho ZIP, xác minh SHA-256, chia tập và bổ sung ảnh đã duyệt trong Git.
 
-```powershell
-New-Item -ItemType Directory -Force .training-data
-curl.exe -fL https://www.kaggle.com/api/v1/datasets/download/karansolanki01/garbage-classification -o .training-data/karan.zip
-curl.exe -fL https://www.kaggle.com/api/v1/datasets/download/feyzazkefe/trashnet -o .training-data/trashnet.zip
-curl.exe -fL https://www.kaggle.com/api/v1/datasets/download/sumn2u/garbage-classification-v2 -o .training-data/sumn2u.zip
+```bash
+python -m pip install torch numpy Pillow==13.0.0 requests scikit-learn matplotlib
+python -m ai_server.train.download
 python -m ai_server.train.prepare
+python -m ai_server.train.collected
 ```
 
 | Bộ dữ liệu | Số ảnh đầu vào | SHA-256 của ZIP đã dùng |
@@ -74,55 +67,78 @@ python -m ai_server.train.prepare
 
 Script gộp tệp trùng SHA-256 và các ảnh có dHash 64 bit cách nhau tối đa 3 bit. Mỗi nhóm đồng nhãn đóng góp một ảnh đại diện. Các nhóm xung đột nhãn chứa tổng cộng 486 ảnh được loại trước khi chia. Phương pháp này có thể bỏ sót ảnh cắt lại hoặc ảnh chụp cùng một vật ở góc khác.
 
-Lần chạy này dùng Python 3.12, Pillow 13.0, PyTorch 2.6.0 CPU và TorchVision 0.21.0. [Manifest mới](model/scratch/dataset.json) có 12.917 ảnh, ít hơn bản thử nghiệm cũ một ảnh thủy tinh ở tập train. Kiểm tra hash manifest khi tái lập vì các phiên bản thư viện xử lý ảnh có thể cho kết quả dHash khác nhau.
+[Bộ ảnh Commons](../collected/README.md) gồm 30 ảnh mỗi lớp. Kiểm tra trùng với cả ba nguồn và trong chính bộ ảnh mới trước khi tạo biến thể. Tất cả 1.260 mẫu này nằm trong train. Các số liệu test phản ánh ba kho dữ liệu ban đầu. Ảnh demo được giữ riêng.
 
 | Lớp | Train | Validation | Test |
 | --- | ---: | ---: | ---: |
-| Pin | 677 | 85 | 85 |
-| Bìa carton | 1.053 | 132 | 132 |
-| Thủy tinh | 1.583 | 198 | 198 |
-| Kim loại | 855 | 107 | 107 |
-| Giấy | 1.056 | 132 | 132 |
-| Nhựa | 1.248 | 156 | 157 |
-| Rác khác | 3.859 | 482 | 483 |
-| **Tổng** | **10.331** | **1.292** | **1.294** |
+| Pin | 857 | 85 | 85 |
+| Bìa carton | 1.233 | 132 | 132 |
+| Thủy tinh | 1.763 | 198 | 198 |
+| Kim loại | 1.035 | 107 | 107 |
+| Giấy | 1.236 | 132 | 132 |
+| Nhựa | 1.428 | 156 | 157 |
+| Rác khác | 4.039 | 482 | 483 |
+| **Tổng** | **11.591** | **1.292** | **1.294** |
 
-Mỗi epoch lấy 1.475 lượt mỗi lớp, tổng 10.325 lượt. Với lớp ít ảnh, thuật toán xáo trộn và dùng hết một vòng trước khi lặp lại. Với lớp nhiều ảnh, nó lấy tập con mới qua từng epoch. Chỉ tập train có lật ngang, thay đổi độ sáng và dịch ảnh với biên phản chiếu. Validation và test giữ nguyên phân bố.
+Cân bằng bằng cách chọn 1.655 lượt mỗi lớp, tổng 11.585 lượt mỗi epoch. Lớp ít ảnh được xáo trộn hết một vòng trước khi lặp. Lớp đông ảnh được lấy một tập con mới mỗi epoch. [Thống kê và mã SHA-256 của manifest](model/colab/dataset.json) dùng để đối chiếu khi tái tạo dữ liệu.
 
-## Huấn luyện lại
+## Huấn luyện và lưu trạng thái
 
-Thực hiện ở thư mục gốc sau khi đã tạo manifest ở bước trên. Lệnh so sánh ghi đè checkpoint và báo cáo trong `ai_server/model/scratch/`. Nếu cần giữ kết quả đã có, sao lưu thư mục này trước.
+Lệnh sau huấn luyện cả hai mạng và chạy đánh giá. Dùng thư mục riêng để tránh thay đổi các tệp đã công bố.
 
 ```bash
-python -m ai_server.train.compare --epochs 12 --batch 128 --lr 0.003 --flip 0.5 --brightness 0.15 --shift 4
+python -m ai_server.train.compare --epochs 20 --batch 128 --lr 0.003 --output .training-data/run
 ```
 
-Dùng AdamW, weight decay 0,001, cosine annealing và cross-entropy. Seed 42 được đặt lại cho mỗi mô hình. `--flip` là xác suất lật ngang, `--brightness` là biên độ tương đối và `--shift` là số pixel dịch tối đa mỗi trục. Xem [các phép biến đổi ảnh](https://docs.pytorch.org/vision/stable/transforms.html) và [cách cài đặt](train/samples.py).
+Checkpoint ở mỗi epoch chẵn lưu trạng thái mạng, EMA, AdamW, scheduler, lịch sử, bộ sinh số ngẫu nhiên và bản tốt nhất. Tệp tốt nhất được lưu riêng ngay khi macro-F1 validation tăng. Khi train tiếp, giữ nguyên cấu hình và chỉ ra checkpoint cho từng mô hình. Ví dụ chạy tiếp từ epoch 18 đến 20 với các tệp trong Git.
 
-Để huấn luyện riêng, thêm `--model mini_vgg` hoặc `--model shufflenet_v2_x0_5`. Sau khi huấn luyện đủ hai mô hình, dùng `python -m ai_server.train.compare --select`. Lệnh này đối chiếu hash manifest, checksum checkpoint, nhãn, cấu hình và tính lại macro-F1 validation trước khi so sánh. Không dùng điểm test để chọn epoch hoặc kiến trúc. Khởi động lại web sau khi cập nhật model.
+```bash
+python -m ai_server.train.compare --model resnet18 --resume colab_checkpoints/resnet18/epoch_18.pt --output .training-data/resumed
+python -m ai_server.train.compare --model mobilenet_v3_small --resume colab_checkpoints/mobilenet_v3_small/epoch_18.pt --output .training-data/resumed
+python -m ai_server.train.compare --select --output .training-data/resumed
+```
+
+| Tham số | Ý nghĩa |
+| --- | --- |
+| `--degrees 15`, `--zoom 0.12` | Góc xoay từ −15° đến 15° và hệ số lấy mẫu từ 0,88 đến 1,12 |
+| `--flip 0.5`, `--shift 4` | Xác suất lật ngang 50% và dịch tối đa 4 pixel mỗi trục |
+| `--brightness 0.15` | Hệ số độ sáng ngẫu nhiên từ 0,85 đến 1,15 |
+| `--smoothing 0.03` | Trộn 3% phân bố đều vào nhãn khi tính cross-entropy |
+| `--ema 0.98` | Lấy trung bình trượt trọng số và thống kê BatchNorm sau mỗi bước tối ưu. Hệ số tăng dần đến 0,98 |
+
+Cả hai mạng đều dùng seed 42, AdamW với weight decay 0,001 và cosine annealing. Các phép biến đổi hình học được gộp vào một lần nội suy song tuyến tính với biên phản chiếu. Xem [cài đặt tăng cường dữ liệu](train/samples.py) và [tài liệu về phép biến đổi ảnh](https://docs.pytorch.org/vision/stable/transforms.html).
+
+### Chọn mô hình và cách dự đoán
+
+1. Sau mỗi epoch, đánh giá trọng số trung bình trên ảnh validation gốc. Giữ checkpoint có macro-F1 cao nhất. Trường `validation_macro_f1` trong checkpoint lưu điểm này.
+2. Đối chiếu SHA-256 của manifest và checkpoint, thứ tự nhãn và cấu hình giữa hai lần huấn luyện. Tính lại điểm validation để kiểm tra việc nạp trọng số.
+3. Với mỗi mạng, thử một ảnh gốc, hai ảnh gồm bản lật ngang hoặc sáu ảnh gồm thêm các phiên bản xoay ±8° và bản lật của chúng. Lấy trung bình đầu ra trước softmax. Thử ba mức hiệu chỉnh theo tần suất lớp trong train để bù ảnh hưởng của việc lấy mẫu đều. Với lớp `k`, cộng `α × log(n_k / n_trung_bình)` vào điểm của lớp, trong đó α là 0, 0,5 hoặc 1.
+4. Chọn cách có accuracy validation cao nhất trong số các cách đạt macro-F1 ít nhất bằng dự đoán một ảnh gốc chưa hiệu chỉnh. Nếu bằng điểm, ưu tiên macro-F1 rồi đến ít lượt xử lý hơn. Trường `validation` trong báo cáo chứa điểm của cấu hình đã chọn, còn `validation_candidates` ghi cả chín kết quả.
+5. Chọn mạng chính theo macro-F1 validation sau hiệu chỉnh. Sau khi cố định cả hai cấu hình, đánh giá trên test. Colab dùng đúng các phép biến đổi và hệ số trong báo cáo khi nhận ảnh mới.
 
 ## Kết quả thực nghiệm
 
 | Kiến trúc | Macro-F1 validation | Accuracy test | Macro precision | Macro recall | Macro-F1 test |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [MiniVGG](model/scratch/mini_vgg.json) | 67,34% | 66,85% | 63,93% | 69,20% | 65,59% |
-| [ShuffleNetV2](model/scratch/shufflenet_v2_x0_5.json) | 57,75% | 58,35% | 55,64% | 60,59% | 56,75% |
+| [ResNet-18](model/colab/resnet18.json) | 69,28% | 71,25% | 68,22% | 69,01% | 68,51% |
+| [MobileNetV3-Small](model/colab/mobilenet_v3_small.json) | 69,05% | 70,02% | 67,34% | 67,54% | 67,41% |
 
-Cả hai chọn epoch 12. MiniVGG dự đoán đúng 865 ảnh, hơn ShuffleNetV2 110 ảnh trên tập test. Trong 157 ảnh nhựa, MiniVGG nhận đúng 91 ảnh và nhầm 20 ảnh thành thủy tinh. Nên chú ý nhóm này khi thử ảnh mới.
+Chọn **ResNet-18** bằng macro-F1 validation sau hiệu chỉnh. Xem [bảng tổng hợp](model/colab/comparison.csv), [đường học](model/colab/curves.png) và [phân bố lớp](model/colab/balance.png).
 
-Web giữ nguyên nhãn và báo độ tin cậy thấp khi điểm dưới 60%. Mốc tin cậy cao là ngưỡng nhỏ nhất từ 60% đến 100%, bước 1 điểm phần trăm, có ít nhất 30 ảnh validation đạt ngưỡng với tỷ lệ đúng từ 90%. MiniVGG đạt mốc ở 74% và ShuffleNetV2 ở 85%. Đây là ngưỡng tham khảo trên validation, không bảo đảm độ chính xác cho ảnh ngoài tập dữ liệu.
+![So sánh chỉ số và F1 từng lớp](model/colab/comparison.png)
 
-Khi nạp lại 1.294 ảnh gốc qua `predict` trên CPU hai luồng, ma trận khớp với báo cáo. Trung vị và p95 thời gian dự đoán lần lượt là 3,66 và 9,69 ms cho MiniVGG, 5,67 và 13,25 ms cho ShuffleNetV2. Đo sau giải mã ảnh, chưa tính thời gian truyền HTTP. Các báo cáo ImageNet trước đây thuộc thí nghiệm riêng ở `model/seven_class/`.
-
-[Bảng CSV](model/scratch/comparison.csv) · [Đường học](model/scratch/curves.png) · [Phân bố lớp](model/scratch/balance.png)
-
-![So sánh chỉ số và F1 từng lớp](model/scratch/comparison.png)
-
-![Ma trận nhầm lẫn với nhãn thật theo hàng và dự đoán theo cột](model/scratch/confusion.png)
+![Ma trận nhầm lẫn với nhãn thật theo hàng và dự đoán theo cột](model/colab/confusion.png)
 
 ## Kiểm thử
 
 ```bash
-python -m pip install pytest httpx scikit-learn
+python -m pip install -r ai_server/requirements-web.txt pytest httpx scikit-learn
 python -m pytest -q tests/test_api.py tests/test_scratch.py
 ```
+
+<details>
+<summary>Ứng dụng web cũ, tùy chọn</summary>
+
+Chạy `python ai_server/app.py` và mở [localhost:5000](http://localhost:5000) nếu cần kiểm thử giao diện cũ. Notebook Colab hoạt động độc lập.
+
+</details>

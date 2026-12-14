@@ -1,27 +1,30 @@
 # Smart Trash · Phân loại rác qua ảnh
 
-Chọn hoặc kéo một ảnh vào trình duyệt để xem dự đoán của **MiniVGG** và **ShuffleNetV2 ×0.5**. Cả hai CNN được huấn luyện từ đầu trên cùng 7 nhóm rác. Web hiển thị nhãn, độ tin cậy và thời gian xử lý của từng mô hình.
+[**Mở Google Colab**](https://colab.research.google.com/drive/11iBevXaRv599544d8Yd0YLvheReupUFv?usp=sharing) · [Notebook trong Git](SmartTrash.ipynb) · [Kết quả CSV](ai_server/model/colab/comparison.csv) · [Tài liệu huấn luyện](ai_server/README.md)
 
-## Chạy web
+## Demo trên Google Colab
 
-Dùng Python 3.12 tại thư mục gốc repo. Hai checkpoint đã có trong [ai_server/model/scratch](ai_server/model/scratch), nên có thể demo ngay sau khi cài thư viện.
+1. Mở notebook và giữ `CHE_DO = "demo"`. Chọn **Thời gian chạy → Chạy tất cả**.
+2. Xem bảng kết quả và dự đoán ảnh mẫu. Ở ô cuối, bấm **Chọn tệp** để tải ảnh của bạn lên Colab. Có thể chạy lại riêng ô này để thử ảnh khác.
+3. Notebook nạp riêng trọng số [ResNet-18](ai_server/model/colab/resnet18.pt) và [MobileNetV3-Small](ai_server/model/colab/mobilenet_v3_small.pt) rồi gọi `model.predict()` ngay trong phiên Python. Không cần bật máy chủ hay GPU để demo.
 
-```bash
-python -m venv .venv
-# PowerShell trên Windows
-.\.venv\Scripts\Activate.ps1
-# Trên Linux hoặc macOS, dùng source .venv/bin/activate
-python -m pip install -r ai_server/requirements-web.txt
-python ai_server/app.py
-```
+## Kết quả 20 epoch
 
-Mở [localhost:5000](http://localhost:5000). Trong **Nhận diện**, chọn một ảnh JPG, PNG hoặc WebP. Trong **So sánh mô hình**, xem bảng chỉ số, ma trận nhầm lẫn, đường học, cân bằng dữ liệu và tải CSV. Ứng dụng xử lý ảnh theo từng yêu cầu và không lưu lịch sử ảnh.
+ResNet-18 là baseline với kết nối tắt. MobileNetV3-Small dùng các khối residual đảo, cơ chế chú ý kênh và Hard-Swish. Cả hai mạng tự xây bằng PyTorch, khởi tạo ngẫu nhiên và dùng chung dữ liệu. **ResNet-18** được chọn theo macro-F1 validation.
 
-| Mô hình | Accuracy test | Macro-F1 test |
-| --- | ---: | ---: |
-| MiniVGG tự xây | 66,85% | 65,59% |
-| ShuffleNetV2 ×0.5 từ TorchVision | 58,35% | 56,75% |
+| Mạng | Epoch tốt nhất | Đúng trên test | Accuracy test | Macro-F1 test |
+| --- | ---: | ---: | ---: | ---: |
+| ResNet-18 | 20 | 922/1.294 | 71,25% | 68,51% |
+| MobileNetV3-Small | 15 | 906/1.294 | 70,02% | 67,41% |
 
-[Hướng dẫn huấn luyện, gọi model.predict và đọc báo cáo](ai_server/README.md) · [Bảng so sánh](ai_server/model/scratch/comparison.csv) · [Giấy phép MIT](LICENSE)
+![So sánh trên cùng tập test](ai_server/model/colab/comparison.png)
 
-Giao diện web nằm trong `web_classifier/`. Mã dashboard IoT cũ được giữ riêng trong `web_dashboard/` và `ai_server/iot_app.py`. Đường chạy mặc định chỉ phục vụ phân loại ảnh.
+[Đường học](ai_server/model/colab/curves.png) · [Ma trận nhầm lẫn](ai_server/model/colab/confusion.png) · [Phân bố dữ liệu](ai_server/model/colab/balance.png)
+
+## Tái lập thí nghiệm
+
+Ba bộ ảnh Kaggle sau lọc cung cấp 12.917 ảnh. [210 ảnh tự crawl từ Wikimedia Commons](collected/README.md) tạo 1.260 mẫu bổ sung chỉ cho train. Tổng cộng có 11.591 mẫu train, 1.292 ảnh validation và 1.294 ảnh test. Mỗi epoch lấy đều 1.655 lượt mỗi lớp.
+
+Chọn `train` để chạy mới hoặc `resume` để tiếp tục từ [checkpoint](colab_checkpoints) đã lưu mỗi 2 epoch. Chẳng hạn, đặt `EPOCH_GIT = 18` và chọn tên thư mục mới để chạy tiếp hai epoch cuối. Có thể bật `LUU_DRIVE` khi train để giữ tệp sau khi Colab ngắt kết nối.
+
+Chi tiết về tham số, kiểm tra dữ liệu và lệnh chạy cục bộ nằm trong [tài liệu kỹ thuật](ai_server/README.md). Phần web cũ vẫn nằm trong kho mã và không tham gia quy trình Colab. [Giấy phép mã nguồn](LICENSE) · [Giấy phép theo từng ảnh](collected/manifest.csv)

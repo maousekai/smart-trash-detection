@@ -133,13 +133,13 @@ async def predict_image(image: UploadFile = File(...)):
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
             return JSONResponse(status_code=400, content={"error": "Không đọc được ảnh"})
         prediction, confidence, label_vi = classifier.predict(pil_img)
-        
+
         # Lưu ảnh chụp mới nhất vào thư mục uploads
         timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         filename = f"capture_{timestamp_str}.jpg"
         filepath = os.path.join(UPLOADS_DIR, filename)
         pil_img.save(filepath)
-        
+
         # Lưu cả file ảnh "latest.jpg" để hiển thị trên web dashboard
         latest_path = os.path.join(UPLOADS_DIR, "latest.jpg")
         pil_img.save(latest_path)
@@ -178,7 +178,7 @@ async def predict_image(image: UploadFile = File(...)):
         # Trả phản hồi về cho ESP32-CAM
         # servo_id tương ứng: metal=1, paper=2, plastic=3, other=4
         servo_map = {"metal": 1, "paper": 2, "plastic": 3, "other": 4}
-        
+
         return {
             "success": True,
             "prediction": prediction,
@@ -354,4 +354,3 @@ if __name__ == "__main__":
     import uvicorn
     # Chạy server tại port 5000, lắng nghe tất cả các IP trong mạng
     uvicorn.run(app, host="0.0.0.0", port=5000)
-

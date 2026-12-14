@@ -56,7 +56,7 @@ flowchart TD
 
 ## Tái tạo tập dữ liệu
 
-Tải ba kho ZIP vào thư mục `.training-data` ở gốc repo. Lệnh dưới đây dùng PowerShell.
+Cài thêm các gói bằng `python -m pip install scikit-learn matplotlib`. Tải ba kho ZIP vào thư mục `.training-data` ở gốc repo. Lệnh dưới đây dùng PowerShell.
 
 ```powershell
 New-Item -ItemType Directory -Force .training-data
@@ -91,11 +91,9 @@ Mỗi epoch lấy 1.475 lượt mỗi lớp, tổng 10.325 lượt. Với lớp 
 
 ## Huấn luyện lại
 
-Cài các gói huấn luyện trước khi chạy bước chuẩn bị bên trên. Thực hiện ở thư mục gốc. Lệnh so sánh ghi đè checkpoint và báo cáo trong `ai_server/model/scratch/`. Nếu cần giữ kết quả đã có, sao lưu thư mục này trước.
+Thực hiện ở thư mục gốc sau khi đã tạo manifest ở bước trên. Lệnh so sánh ghi đè checkpoint và báo cáo trong `ai_server/model/scratch/`. Nếu cần giữ kết quả đã có, sao lưu thư mục này trước.
 
 ```bash
-python -m pip install -r ai_server/requirements-web.txt scikit-learn matplotlib
-python -m ai_server.train.prepare
 python -m ai_server.train.compare --epochs 12 --batch 128 --lr 0.003 --flip 0.5 --brightness 0.15 --shift 4
 ```
 

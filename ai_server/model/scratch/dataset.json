@@ -1,0 +1,47 @@
+{
+  "seed": 42,
+  "source_images": {
+    "karan": 4133,
+    "trashnet": 2527,
+    "sumn2u": 12259
+  },
+  "conflicting_images": 486,
+  "split_by_label": {
+    "battery": {
+      "train": 677,
+      "val": 85,
+      "test": 85
+    },
+    "cardboard": {
+      "train": 1053,
+      "val": 132,
+      "test": 132
+    },
+    "glass": {
+      "train": 1583,
+      "val": 198,
+      "test": 198
+    },
+    "metal": {
+      "train": 855,
+      "val": 107,
+      "test": 107
+    },
+    "paper": {
+      "train": 1056,
+      "val": 132,
+      "test": 132
+    },
+    "plastic": {
+      "train": 1248,
+      "val": 156,
+      "test": 157
+    },
+    "other": {
+      "train": 3859,
+      "val": 482,
+      "test": 483
+    }
+  },
+  "manifest_sha256": "63960e4f4fe3a229d36086c3fb1fca0c5ab2ee010f59824ea66ece6621ba7daf"
+}

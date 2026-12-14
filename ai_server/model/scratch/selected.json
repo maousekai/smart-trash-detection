@@ -1,0 +1,12 @@
+{
+  "architecture": "mini_vgg",
+  "manifest_sha256": "63960e4f4fe3a229d36086c3fb1fca0c5ab2ee010f59824ea66ece6621ba7daf",
+  "checkpoint_sha256": "fc30a78f62c9e9cd6254eb59386c5a2ba3812d1f7ecacf1051bdc501ec2081b8",
+  "validation_macro_f1": 0.6733533057183761,
+  "calibration": {
+    "threshold": 0.74,
+    "accepted": 544,
+    "total": 1292,
+    "precision": 0.9007353186607361
+  }
+}

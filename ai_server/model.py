@@ -1,4 +1,5 @@
-"""Run the seven-class checkpoint selected on the validation set."""
+"""Load a complete local checkpoint and classify one PIL image, entirely offline."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -6,30 +7,39 @@ import torch
 from PIL import Image
 
 if __package__:
-    from .networks import backbone, classification_head, image_batch
+    from .scratch import NAMES, OUT, SIZE, build, image_batch
     from .taxonomy import LABELS
 else:
-    from networks import backbone, classification_head, image_batch
+    from scratch import NAMES, OUT, SIZE, build, image_batch
     from taxonomy import LABELS
 
 
 class TrashClassifier:
-    def __init__(self):
-        folder = Path(__file__).resolve().parent / "model" / "seven_class"
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.architecture = json.loads((folder / "selected.json").read_text())["architecture"]
-        checkpoint = torch.load(folder / f"{self.architecture}.pt", map_location="cpu",
-                                weights_only=True)
-        self.labels = checkpoint["labels"]
-        if self.labels != list(LABELS) or checkpoint["architecture"] != self.architecture:
-            raise ValueError("Checkpoint labels or architecture do not match the deployment")
-        local_weights = folder / "backbone.pt"
-        self.model, width = backbone(self.architecture, pretrained=not local_weights.exists())
-        if local_weights.exists():
-            self.model.load_state_dict(torch.load(local_weights, map_location="cpu", weights_only=True))
-        self.head = classification_head(width, len(self.labels))
-        self.head.load_state_dict(checkpoint["head"])
-        self.head.to(self.device).eval()
+    def __init__(self, architecture=None, *, device=None, folder=OUT):
+        folder = Path(folder)
+        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        selected = json.loads((folder / "selected.json").read_text(encoding="utf-8"))
+        self.architecture = architecture or selected["architecture"]
+        if self.architecture not in NAMES:
+            raise ValueError("Unsupported model")
+        path = folder / f"{self.architecture}.pt"
+        report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        if selected["architecture"] == self.architecture and any(
+                report[key] != selected[key] for key in selected):
+            raise ValueError("Selected model metadata is stale. Run compare --select.")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != report["checkpoint_sha256"]:
+            raise ValueError("Invalid checkpoint hash")
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        self.labels = list(LABELS)
+        if (checkpoint["labels"] != self.labels or checkpoint["architecture"] != self.architecture
+                or checkpoint["manifest_sha256"] != selected["manifest_sha256"]
+                or checkpoint["config"]["size"] != SIZE or checkpoint["config"]["pretrained"] is not False
+                or any(checkpoint[k] != report[k] for k in (
+                    "labels", "architecture", "manifest_sha256", "config", "best_epoch", "validation_macro_f1"))):
+            raise ValueError("Incompatible labels, architecture or training metadata")
+        self.threshold = report["calibration"]["threshold"]
+        self.model = build(self.architecture)
+        self.model.load_state_dict(checkpoint["state_dict"])
         self.model.to(self.device).eval()
 
     @staticmethod
@@ -39,9 +49,7 @@ class TrashClassifier:
 
     @torch.inference_mode()
     def predict(self, pil_image):
-        x = image_batch(pil_image).to(self.device)
-        features = (self.model(x) + self.model(x.flip([-1]))) * .5
-        probs = self.head(features).softmax(dim=1)[0]
-        score, index = probs.max(dim=0)
+        scores = self.model(image_batch(pil_image).to(self.device)).softmax(1)[0]
+        score, index = scores.max(dim=0)
         label = self.labels[index.item()]
         return label, score.item(), LABELS[label]

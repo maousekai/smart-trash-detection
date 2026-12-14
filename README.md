@@ -1,85 +1,27 @@
-# Smart Trash Detection 🗑️♻️
+# Smart Trash · Phân loại rác qua ảnh
 
-An IoT-based automated smart trash detection and sorting system. This project uses an **ESP32-CAM** to capture images of trash, sends them to a local **AI-powered server** for classification, and triggers an **ESP32 Controller** to actuate servos/steppers to sort the trash into the correct bin.
+Chọn hoặc kéo một ảnh vào trình duyệt để xem dự đoán của **MiniVGG** và **ShuffleNetV2 ×0.5**. Cả hai CNN được huấn luyện từ đầu trên cùng 7 nhóm rác. Web hiển thị nhãn, độ tin cậy và thời gian xử lý của từng mô hình.
 
-![Smart Trash Detection](https://img.shields.io/badge/IoT-ESP32-blue.svg)
-![AI Classification](https://img.shields.io/badge/AI-Computer_Vision-orange.svg)
+## Chạy web
 
----
+Dùng Python 3.12 tại thư mục gốc repo. Hai checkpoint đã có trong [ai_server/model/scratch](ai_server/model/scratch), nên có thể demo ngay sau khi cài thư viện.
 
-## 🌟 Features
-
-- **AI Image Classification**: Uses a trained machine learning model (Python backend) to accurately classify types of trash.
-- **ESP32-CAM Integration**: Automatically captures images when an object is detected.
-- **Automated Mechanical Sorting**: A secondary ESP32 controller manages a mechanical sorting system using servo and stepper motors.
-- **Web Dashboard**: A beautiful, real-time monitoring interface for viewing system status, detection history, and statistics.
-
----
-
-## 📁 Project Structure
-
-```text
-📦 smart-trash-detection
- ┣ 📂 ai_server/             # Python backend handling image uploads and AI inference
- ┣ 📂 docs/                  # Project documentation, including 3D design files
- ┣ 📂 esp32_firmware/        # Arduino/C++ code for ESP32 microcontrollers
- ┃ ┣ 📂 esp32_cam_firmware/  # Captures images and posts to the AI server
- ┃ ┗ 📂 esp32_controller_firmware/ # Controls the sorting mechanism (motors)
- ┣ 📂 tests/                 # Scripts to test individual components (APIs, motors)
- ┗ 📂 web_dashboard/         # Frontend web application for monitoring (HTML/CSS/JS)
+```bash
+python -m venv .venv
+# PowerShell trên Windows
+.\.venv\Scripts\Activate.ps1
+# Trên Linux hoặc macOS, dùng source .venv/bin/activate
+python -m pip install -r ai_server/requirements-web.txt
+python ai_server/app.py
 ```
 
----
+Mở [localhost:5000](http://localhost:5000). Trong **Nhận diện**, chọn một ảnh JPG, PNG hoặc WebP. Trong **So sánh mô hình**, xem bảng chỉ số, ma trận nhầm lẫn, đường học, cân bằng dữ liệu và tải CSV. Ứng dụng xử lý ảnh theo từng yêu cầu và không lưu lịch sử ảnh.
 
-## 🛠️ Hardware Requirements
+| Mô hình | Accuracy test | Macro-F1 test |
+| --- | ---: | ---: |
+| MiniVGG tự xây | 66,85% | 65,59% |
+| ShuffleNetV2 ×0.5 từ TorchVision | 58,35% | 56,75% |
 
-- **ESP32-CAM module** (for computer vision)
-- **ESP32 Development Board** (for mechanism control)
-- **Servo Motor(s)** & **Stepper Motor(s)** (for the sorting mechanism)
-- Sensors (e.g., Ultrasonic or IR sensors to detect trash arrival)
-- Power supply, jumper wires, and breadboard
-- 3D Printed Trash Bin (see `docs/3d_design.md`)
+[Hướng dẫn huấn luyện, gọi model.predict và đọc báo cáo](ai_server/README.md) · [Bảng so sánh](ai_server/model/scratch/comparison.csv) · [Giấy phép MIT](LICENSE)
 
----
-
-## 🚀 Setup & Installation
-
-### 1. AI Server Setup
-1. Navigate to the `ai_server/` directory.
-2. Set up a Python virtual environment and install the required dependencies:
-   ```bash
-   python -m venv .venv
-   # On Windows: .venv\Scripts\activate
-   # On Linux/Mac: source .venv/bin/activate
-   
-   pip install -r requirements.txt
-   ```
-3. Start the server:
-   ```bash
-   python app.py
-   ```
-
-### 2. ESP32 Firmware Setup
-1. Open the firmware folders in the **Arduino IDE**.
-2. Make sure you have the ESP32 board manager installed.
-3. Update the `wifi_config.h` files with your local Wi-Fi `SSID` and `PASSWORD`, as well as the **IP address** of the machine running the AI Server.
-4. Upload `esp32_cam_firmware.ino` to your ESP32-CAM.
-5. Upload `esp32_controller_firmware.ino` to your main ESP32 controller.
-
-### 3. Web Dashboard
-Open [the local dashboard](http://localhost:5000) after starting the AI server. Drop a photo of one item into **Tải Ảnh Lên** to see its predicted class and confidence. The server serves the dashboard and model together. See the [Vietnamese setup and training guide](ai_server/README.md) for the seven labels, datasets and evaluation.
-
----
-
-## 🤝 Contributing
-
-Contributions are always welcome! 
-1. Fork the project
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📝 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+Giao diện web nằm trong `web_classifier/`. Mã dashboard IoT cũ được giữ riêng trong `web_dashboard/` và `ai_server/iot_app.py`. Đường chạy mặc định chỉ phục vụ phân loại ảnh.

@@ -59,7 +59,7 @@ def main():
                 with Image.open(io.BytesIO(data)) as img:
                     img = ImageOps.exif_transpose(img).convert("RGB")
                     gray = np.asarray(img.resize((9, 8), Image.Resampling.LANCZOS).convert("L"))
-                    fingerprint = int.from_bytes(np.packbits(gray[:, 1:] > gray[:, :-1]).tobytes())
+                    fingerprint = int.from_bytes(np.packbits(gray[:, 1:] > gray[:, :-1]).tobytes(), "big")
                     resized = img.resize((IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR)
                     np.save(images / f"{digest}.npy", np.asarray(resized))
                 exact[digest] = index

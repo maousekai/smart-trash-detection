@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Phân loại rác qua ảnh</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/script.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+        <rect width="40" height="40" rx="12" fill="#095d47"/>
+        <path d="M10 25C5 15 20 10 31 9c-1 15-5 24-18 19l13-13C19 18 15 20 10 25Z" fill="#bef79a"/>
+        <path d="M9 31Q14 22 24 17" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </svg> Smart Trash
+    </div>
+    <nav><a href="#upload">Nhận diện</a><a href="#reports">So sánh mô hình</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <section id="upload">
+    <h1>Phân loại rác qua ảnh</h1>
+    <p>Chọn ảnh một món rác để xem dự đoán của hai mô hình.</p>
+    <div class="workspace">
+      <div class="panel">
+        <div class="row"><h2>Ảnh của bạn</h2><button id="clear" hidden>Xóa ảnh</button></div>
+        <input type="file" accept="image/jpeg,image/png,image/webp" hidden id="file-input">
+        <button type="button" id="drop" aria-label="Chọn ảnh từ máy">
+          <span id="prompt">
+            <svg viewBox="0 0 120 102" width="110" height="94" fill="none" aria-hidden="true">
+              <rect x="16" y="20" width="77" height="61" rx="9" transform="rotate(-12 16 20)" fill="#b4dec4"/>
+              <rect x="23" y="21" width="78" height="60" rx="9" fill="#fff" stroke="#286953" stroke-width="2"/>
+              <circle cx="45" cy="39" r="7" fill="#f4ba5c"/>
+              <path d="m29 68 20-18 13 10 14-18 19 22v9H29Z" fill="#77bb94"/>
+              <circle cx="93" cy="73" r="20" fill="#0a644c"/>
+              <path d="M93 83V63m-8 8 8-8 8 8" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <strong>Kéo thả ảnh vào đây</strong>
+            <span class="action">Chọn ảnh từ máy</span>
+            <small>JPG, PNG hoặc WebP · Tối đa 12 MiB</small>
+          </span>
+          <img id="photo" alt="Ảnh đã chọn" hidden>
+        </button>
+        <p id="file-note" class="note">Ảnh chỉ dùng để dự đoán và không được lưu trên máy chủ.</p>
+      </div>
+      <div class="panel results" aria-live="polite">
+        <h2>Kết quả nhận diện</h2>
+        <div id="cards"></div>
+        <p id="message" class="note">Kết quả sẽ hiện khi bạn tải ảnh lên.</p>
+      </div>
+    </div>
+    <p class="classes"><b>7 nhóm rác</b> Pin · Bìa carton · Thủy tinh · Kim loại · Giấy · Nhựa · Rác khác</p>
+  </section>
+  <section id="reports" hidden>
+    <h1>So sánh mô hình</h1>
+    <p id="description">Hai mạng CNN được huấn luyện từ đầu trên cùng bộ dữ liệu.</p>
+    <div class="panel">
+      <div class="row"><h2>Kết quả kiểm thử</h2><a href="/reports/comparison.csv" download>Tải bảng CSV ↓</a></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Mô hình</th><th>Tham số</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
+        <tbody id="metrics"></tbody>
+      </table></div>
+      <p class="note">Precision, Recall và F1 là trung bình cộng của 7 lớp. Mô hình chính được chọn theo macro-F1 trên tập validation.</p>
+    </div>
+    <div class="panel charts">
+      <div class="tabs">
+        <button data-chart="comparison">Điểm theo lớp</button>
+        <button data-chart="confusion">Ma trận nhầm lẫn</button>
+        <button data-chart="curves">Quá trình học</button>
+        <button data-chart="balance">Cân bằng dữ liệu</button>
+      </div>
+      <a id="full-chart" target="_blank" rel="noopener"><img id="chart" alt=""></a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

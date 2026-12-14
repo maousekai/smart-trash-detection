@@ -701,6 +701,10 @@ body {
 }
 
 .browse-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
   color: #a78bfa;
   font-weight: 600;
   text-decoration: underline;

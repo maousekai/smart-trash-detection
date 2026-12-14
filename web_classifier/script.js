@@ -1,6 +1,6 @@
 'use strict';
 const byId = id => document.getElementById(id);
-const names = {resnet18: 'ResNet-18', mobilenet_v1: 'MobileNetV1'};
+const names = {resnet18: 'ResNet-18', mobilenet_v3_small: 'MobileNetV3-Small'};
 const format = (v, digits = 1) => (100 * v).toLocaleString('vi-VN', {
   minimumFractionDigits: digits, maximumFractionDigits: digits
 }) + '%';
@@ -23,7 +23,7 @@ function showModels(models) {
       (model.high_confidence ? 'Độ tin cậy cao' : 'Độ tin cậy vừa');
     card.querySelector('.info').textContent = model.label_vi ?
       level + ' · ' + model.inference_ms.toLocaleString('vi-VN') + ' ms' :
-      (model.architecture === 'resnet18' ? 'ResNet tự xây với kết nối tắt' : 'MobileNet tự xây với tích chập tách kênh');
+      (model.architecture === 'resnet18' ? 'ResNet tự xây với kết nối tắt' : 'MobileNetV3 tự xây với chú ý kênh và Hard-Swish');
     cards.appendChild(card);
   });
 }

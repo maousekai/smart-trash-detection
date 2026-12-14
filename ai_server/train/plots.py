@@ -10,7 +10,7 @@ import numpy as np
 from ai_server.scratch import NAMES, OUT
 from ai_server.taxonomy import LABELS
 
-TITLES = ("ResNet-18", "MobileNetV1")
+TITLES = ("ResNet-18", "MobileNetV3-Small")
 COLORS = ("#006b83", "#b34a18")
 
 

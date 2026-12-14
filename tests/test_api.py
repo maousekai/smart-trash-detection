@@ -35,7 +35,7 @@ class PredictionTests(unittest.TestCase):
         response = self.post(png())
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual({m["architecture"] for m in data["models"]}, {"resnet18", "mobilenet_v1"})
+        self.assertEqual({m["architecture"] for m in data["models"]}, {"resnet18", "mobilenet_v3_small"})
         self.assertEqual(data["prediction"], data["models"][0]["prediction"])
         self.assertNotIn("servo_id", data)
         self.assertNotIn("image_url", data)

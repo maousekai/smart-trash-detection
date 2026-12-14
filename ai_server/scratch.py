@@ -11,7 +11,7 @@ if __package__:
 else:
     from taxonomy import LABELS
 
-NAMES = ("resnet18", "mobilenet_v1")
+NAMES = ("resnet18", "mobilenet_v3_small")
 OUT = Path(__file__).resolve().parent / "model" / "colab"
 SIZE = 64
 
@@ -32,35 +32,83 @@ class BasicBlock(nn.Module):
         return torch.relu(self.branch(x) + self.skip(x))
 
 
-class DepthwiseSeparable(nn.Sequential):
-    """MobileNetV1 spatial filtering per channel, then pointwise channel mixing."""
-    def __init__(self, source, width, stride=1):
-        super().__init__(
-            nn.Conv2d(source, source, 3, stride=stride, padding=1, groups=source, bias=False),
-            nn.BatchNorm2d(source), nn.ReLU(inplace=True),
-            nn.Conv2d(source, width, 1, bias=False),
-            nn.BatchNorm2d(width), nn.ReLU(inplace=True))
+class SqueezeExcitation(nn.Module):
+    def __init__(self, width):
+        super().__init__()
+        reduced = max(8, (width // 4 + 4) // 8 * 8)
+        if reduced < .9 * (width // 4):
+            reduced += 8
+        self.gate = nn.Sequential(
+            nn.AdaptiveAvgPool2d(1), nn.Conv2d(width, reduced, 1),
+            nn.ReLU(inplace=True), nn.Conv2d(reduced, width, 1), nn.Hardsigmoid())
+
+    def forward(self, x):
+        return x * self.gate(x)
+
+
+class InvertedResidual(nn.Module):
+    """Expand, depthwise filter, optionally recalibrate channels, then project."""
+    def __init__(self, source, kernel, hidden, width, use_se, use_hs, stride):
+        super().__init__()
+        self.shortcut = stride == 1 and source == width
+        act = nn.Hardswish if use_hs else nn.ReLU
+        layers = []
+        if hidden != source:
+            layers.extend([nn.Conv2d(source, hidden, 1, bias=False),
+                           nn.BatchNorm2d(hidden), act(inplace=True)])
+        layers.extend([nn.Conv2d(hidden, hidden, kernel, stride, kernel // 2,
+                                 groups=hidden, bias=False),
+                       nn.BatchNorm2d(hidden), act(inplace=True)])
+        if use_se:
+            layers.append(SqueezeExcitation(hidden))
+        layers.extend([nn.Conv2d(hidden, width, 1, bias=False), nn.BatchNorm2d(width)])
+        self.branch = nn.Sequential(*layers)
+
+    def forward(self, x):
+        y = self.branch(x)
+        return x + y if self.shortcut else y
+
+
+def mobilenet_v3_small():
+    # kernel, expansion, output, squeeze-excitation, hard-swish, stride
+    specs = [
+        (3, 16, 16, True, False, 2),
+        (3, 72, 24, False, False, 2),
+        (3, 88, 24, False, False, 1),
+        (5, 96, 40, True, True, 2),
+        (5, 240, 40, True, True, 1),
+        (5, 240, 40, True, True, 1),
+        (5, 120, 48, True, True, 1),
+        (5, 144, 48, True, True, 1),
+        (5, 288, 96, True, True, 2),
+        (5, 576, 96, True, True, 1),
+        (5, 576, 96, True, True, 1),
+    ]
+    layers = [nn.Conv2d(3, 16, 3, 2, 1, bias=False), nn.BatchNorm2d(16),
+              nn.Hardswish(inplace=True)]
+    channels = 16
+    for spec in specs:
+        layers.append(InvertedResidual(channels, *spec))
+        channels = spec[2]
+    return nn.Sequential(*layers, nn.Conv2d(channels, 576, 1, bias=False),
+                         nn.BatchNorm2d(576), nn.Hardswish(inplace=True),
+                         nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(576, 1024),
+                         nn.Hardswish(inplace=True), nn.Dropout(.2), nn.Linear(1024, len(LABELS)))
 
 
 def build(name):
-    # Both networks see the same 64x64 RGB input. No model zoo or pretrained layers.
+    if name == "mobilenet_v3_small":
+        return mobilenet_v3_small()
+    if name != "resnet18":
+        raise ValueError(f"Unknown network: {name}")
+    # ResNet-18 (2, 2, 2, 2), quarter-width, small-image stem without max pooling.
     layers = [nn.Conv2d(3, 16, 3, stride=2, padding=1, bias=False),
               nn.BatchNorm2d(16), nn.ReLU(inplace=True)]
     channels = 16
-    if name == "resnet18":
-        # ResNet-18 (2, 2, 2, 2), quarter-width, small-image stem without max pooling.
-        for i, width in enumerate((16, 32, 64, 128)):
-            layers.extend([BasicBlock(channels, width, 1 if i == 0 else 2),
-                           BasicBlock(width, width)])
-            channels = width
-    elif name == "mobilenet_v1":
-        # MobileNetV1 with width multiplier 0.5 and 13 depthwise-separable layers.
-        for width, stride in [(32, 1), (64, 2), (64, 1), (128, 2), (128, 1),
-                              (256, 2), *[(256, 1)] * 5, (512, 2), (512, 1)]:
-            layers.append(DepthwiseSeparable(channels, width, stride))
-            channels = width
-    else:
-        raise ValueError(f"Unknown network: {name}")
+    for i, width in enumerate((16, 32, 64, 128)):
+        layers.extend([BasicBlock(channels, width, 1 if i == 0 else 2),
+                       BasicBlock(width, width)])
+        channels = width
     return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten(),
                          nn.Dropout(.2), nn.Linear(channels, len(LABELS)))
 

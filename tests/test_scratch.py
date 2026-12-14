@@ -152,16 +152,18 @@ class ResumeTests(unittest.TestCase):
         self.assertTrue(all(view.size == (224, 224) for view in views.values()))
 
     def test_architectures_are_built_from_basic_layers(self):
-        from ai_server.scratch import BasicBlock, DepthwiseSeparable, build
+        from ai_server.scratch import BasicBlock, InvertedResidual, SqueezeExcitation, build
 
-        self.assertEqual(NAMES, ("resnet18", "mobilenet_v1"))
+        self.assertEqual(NAMES, ("resnet18", "mobilenet_v3_small"))
         resnet, mobile = [build(name) for name in NAMES]
         self.assertEqual(sum(isinstance(m, BasicBlock) for m in resnet.modules()), 8)
-        separable = [m for m in mobile.modules() if isinstance(m, DepthwiseSeparable)]
-        self.assertEqual(len(separable), 13)
-        for block in separable:
-            self.assertEqual(block[0].groups, block[0].in_channels)
-            self.assertEqual(block[3].kernel_size, (1, 1))
+        blocks = [m for m in mobile.modules() if isinstance(m, InvertedResidual)]
+        self.assertEqual(len(blocks), 11)
+        self.assertEqual(sum(isinstance(m, SqueezeExcitation) for m in mobile.modules()), 9)
+        self.assertTrue(any(isinstance(m, torch.nn.Hardswish) for m in mobile.modules()))
+        for block in blocks:
+            self.assertTrue(any(isinstance(m, torch.nn.Conv2d) and m.groups == m.in_channels
+                                and m.kernel_size in ((3, 3), (5, 5)) for m in block.branch))
         for net in (resnet, mobile):
             self.assertEqual(net.eval()(torch.zeros(1, 3, 64, 64)).shape, (1, len(LABELS)))
 

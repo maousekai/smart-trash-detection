@@ -40,7 +40,7 @@ def update_average(average, model, decay):
             value.copy_(source[key])
 
 
-def train(name, train_data, val_data, config, device, folder=OUT):
+def train(name, train_data, val_data, config, device, folder=OUT, resume=None):
     torch.manual_seed(config["seed"])
     rng = np.random.default_rng(config["seed"])
     net = build(name).to(device, memory_format=torch.channels_last)
@@ -53,7 +53,29 @@ def train(name, train_data, val_data, config, device, folder=OUT):
     best = -1
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}.pt"
-    for epoch in range(1, config["epochs"] + 1):
+    start_epoch = 1
+    if resume is not None:
+        saved = torch.load(resume, map_location="cpu", weights_only=True)
+        if (saved["config"] != config or saved["architecture"] != name
+                or saved["labels"] != list(LABELS)):
+            raise ValueError("Resume requires the same dataset, model and training settings")
+        net.load_state_dict(saved["model"])
+        average.load_state_dict(saved["average"])
+        optimizer.load_state_dict(saved["optimizer"])
+        schedule.load_state_dict(saved["schedule"])
+        step, history = saved["step"], saved["history"]
+        start_epoch = saved["epoch"] + 1
+        best_state = saved["best"]
+        best_epoch, best = best_state["best_epoch"], best_state["validation_macro_f1"]
+        torch.save(best_state, path)
+        rng.bit_generator.state = saved["numpy_rng"]
+        torch.set_rng_state(saved["torch_rng"])
+        if device.type == "cuda" and saved["cuda_rng"] is not None:
+            torch.cuda.set_rng_state(saved["cuda_rng"], device=device)
+        print(f"Resuming {name} after epoch {start_epoch - 1}", flush=True)
+    checkpoints = folder / "checkpoints" / name
+    checkpoints.mkdir(parents=True, exist_ok=True)
+    for epoch in range(start_epoch, config["epochs"] + 1):
         start = time.monotonic()
         net.train()
         loss_sum = correct = 0
@@ -79,9 +101,20 @@ def train(name, train_data, val_data, config, device, folder=OUT):
         score = metrics["macro_f1"]
         if score > best:
             best, best_epoch = score, epoch
-            torch.save(dict(architecture=name, labels=list(LABELS), config=config,
-                            manifest_sha256=config["manifest_sha256"], best_epoch=epoch,
-                            validation_macro_f1=best, state_dict=average.state_dict()), path)
+            best_state = dict(architecture=name, labels=list(LABELS), config=config,
+                              manifest_sha256=config["manifest_sha256"], best_epoch=epoch,
+                              validation_macro_f1=best, state_dict=deepcopy(average.state_dict()))
+            torch.save(best_state, path)
+        if epoch % 2 == 0:
+            snapshot = dict(architecture=name, labels=list(LABELS), config=config,
+                            epoch=epoch, step=step, history=history, best=best_state,
+                            model=net.state_dict(), average=average.state_dict(),
+                            optimizer=optimizer.state_dict(), schedule=schedule.state_dict(),
+                            torch_rng=torch.get_rng_state(), numpy_rng=rng.bit_generator.state,
+                            cuda_rng=torch.cuda.get_rng_state(device) if device.type == "cuda" else None)
+            dest = checkpoints / f"epoch_{epoch:02d}.pt"
+            torch.save(snapshot, dest.with_suffix(".tmp"))
+            dest.with_suffix(".tmp").replace(dest)
         print(f"{name} {epoch} train={correct/len(order):.3f} val_F1={score:.4f} "
               f"{time.monotonic()-start:.1f}s", flush=True)
     report = dict(architecture=name, labels=list(LABELS), config=config,
@@ -96,7 +129,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--model", choices=NAMES)
     mode.add_argument("--select", action="store_true")
-    parser.add_argument("--epochs", type=int, default=36)
+    parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch", type=int, default=128)
     parser.add_argument("--lr", type=float, default=.003)
     parser.add_argument("--flip", type=float, default=.5)
@@ -107,7 +140,10 @@ def main():
     parser.add_argument("--smoothing", type=float, default=.03)
     parser.add_argument("--ema", type=float, default=.98)
     parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--resume", type=Path, help="Continue a periodic checkpoint with --model")
     args = parser.parse_args()
+    if args.resume and not args.model:
+        parser.error("--resume requires --model")
     if not (args.epochs > 0 and args.batch >= 2 and 0 < args.lr < 1 and
             0 <= args.flip <= 1 and 0 <= args.brightness <= 1 and 0 <= args.shift < SIZE
             and 0 <= args.degrees <= 180 and 0 <= args.zoom < 1
@@ -117,12 +153,12 @@ def main():
     rows, summary = manifest()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if not args.select:
-        config = {k: v for k, v in vars(args).items() if k not in ("model", "select", "output")}
+        config = {k: v for k, v in vars(args).items() if k not in ("model", "select", "output", "resume")}
         config.update(seed=SEED, manifest_sha256=summary["manifest_sha256"],
                       size=SIZE, pretrained=False)
         train_data, val_data = load_split(rows, "train"), load_split(rows, "val")
         for name in ([args.model] if args.model else NAMES):
-            train(name, train_data, val_data, config, device, args.output)
+            train(name, train_data, val_data, config, device, args.output, args.resume)
     if not args.model:
         from ai_server.train.report import select
         select(rows, summary, device, args.output)

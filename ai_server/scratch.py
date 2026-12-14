@@ -48,3 +48,31 @@ def image_batch(image):
     rgb = ImageOps.exif_transpose(image).convert("RGB")
     cached = rgb.resize((224, 224), Image.Resampling.BILINEAR)
     return normalize(torch.from_numpy(resize(cached))[None])
+
+
+def view_logits(net, x, views):
+    """Return [views, batch, classes] in the same order for validation and web."""
+    if views not in (1, 2, 6):
+        raise ValueError("Expected 1, 2 or 6 inference views")
+    images = [x]
+    if views >= 2:
+        images.append(x.flip(-1))
+    if views == 6:
+        # Small rotations with a slight zoom match the training augmentations.
+        for angle in (-8, 8):
+            c = np.cos(np.deg2rad(angle)) * .94
+            s = np.sin(np.deg2rad(angle)) * .94
+            theta = x.new_tensor([[c, -s, 0], [s, c, 0]]).expand(len(x), -1, -1)
+            grid = nn.functional.affine_grid(theta, x.shape, align_corners=False)
+            rotated = nn.functional.grid_sample(x, grid, padding_mode="reflection",
+                                                align_corners=False)
+            images.extend((rotated, rotated.flip(-1)))
+    batch = torch.cat(images).contiguous(memory_format=torch.channels_last)
+    return net(batch).view(views, len(x), len(LABELS))
+
+
+def combine_views(logits, policy):
+    """Undo part of the balanced sampler's prior shift, as chosen on validation."""
+    mean = logits[:policy["views"]].mean(dim=0)
+    bias = mean.new_tensor(policy["bias"])
+    return (mean + bias).softmax(dim=1)

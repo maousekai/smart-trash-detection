@@ -7,10 +7,10 @@ import torch
 from PIL import Image
 
 if __package__:
-    from .scratch import NAMES, OUT, SIZE, build, image_batch
+    from .scratch import NAMES, OUT, SIZE, build, combine_views, image_batch, view_logits
     from .taxonomy import LABELS
 else:
-    from scratch import NAMES, OUT, SIZE, build, image_batch
+    from scratch import NAMES, OUT, SIZE, build, combine_views, image_batch, view_logits
     from taxonomy import LABELS
 
 
@@ -37,6 +37,9 @@ class TrashClassifier:
                 or any(checkpoint[k] != report[k] for k in (
                     "labels", "architecture", "manifest_sha256", "config", "best_epoch", "validation_macro_f1"))):
             raise ValueError("Incompatible labels, architecture or training metadata")
+        self.policy = report.get("inference", {"views": 1, "bias": [0.] * len(LABELS)})
+        if self.policy["views"] not in (1, 2, 6) or len(self.policy["bias"]) != len(LABELS):
+            raise ValueError("Invalid inference policy")
         self.threshold = report["calibration"]["threshold"]
         self.model = build(self.architecture)
         self.model.load_state_dict(checkpoint["state_dict"])
@@ -49,7 +52,9 @@ class TrashClassifier:
 
     @torch.inference_mode()
     def predict(self, pil_image):
-        scores = self.model(image_batch(pil_image).to(self.device)).softmax(1)[0]
+        batch = image_batch(pil_image).to(self.device)
+        logits = view_logits(self.model, batch, self.policy["views"])
+        scores = combine_views(logits, self.policy)[0]
         score, index = scores.max(dim=0)
         label = self.labels[index.item()]
         return label, score.item(), LABELS[label]

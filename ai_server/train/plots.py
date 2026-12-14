@@ -34,7 +34,8 @@ def render(folder=OUT):
         for r in reports:
             macro = r["test_report"]["macro avg"]
             writer.writerow([r["architecture"], r["parameters"], r["best_epoch"],
-                             r["validation_macro_f1"], r["test_accuracy"], r["test_macro_f1"],
+                             r.get("validation", {}).get("macro_f1", r["validation_macro_f1"]),
+                             r["test_accuracy"], r["test_macro_f1"],
                              macro["precision"], macro["recall"]])
     labels = list(LABELS.values())
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))

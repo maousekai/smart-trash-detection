@@ -9,9 +9,9 @@ import torch
 from PIL import Image
 
 from ai_server.model import TrashClassifier
-from ai_server.scratch import NAMES, OUT, image_batch, normalize, resize
+from ai_server.scratch import NAMES, OUT, combine_views, image_batch, normalize, resize, view_logits
 from ai_server.taxonomy import LABELS
-from ai_server.train.report import calibrate, read_pair
+from ai_server.train.report import calibrate, choose_policy, read_pair
 from ai_server.train.compare import update_average
 from ai_server.train.samples import augment, balanced_indices
 
@@ -78,3 +78,30 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual(average.num_batches_tracked.item(), 7)
         update_average(average, current, 0.)
         torch.testing.assert_close(average.state_dict(), current.state_dict())
+
+    def test_view_positions_are_independent_of_batching(self):
+        net = torch.nn.Sequential(torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten(),
+                                  torch.nn.Linear(3, len(LABELS)))
+        x = torch.randn(3, 3, 64, 64)
+        views = view_logits(net, x, 6)
+        self.assertEqual(views.shape, (6, len(x), len(LABELS)))
+        torch.testing.assert_close(views[0], net(x))
+        torch.testing.assert_close(views[1], net(x.flip(-1)))
+        for count in (1, 2, 6):
+            policy = {"views": count, "bias": [0.] * len(LABELS)}
+            single = view_logits(net, x[1:2], count)
+            torch.testing.assert_close(combine_views(views, policy)[1], combine_views(single, policy)[0])
+        with self.assertRaises(ValueError):
+            view_logits(net, x, 3)
+
+    def test_policy_uses_train_counts_and_validation_only(self):
+        truth = torch.arange(7)
+        logits = torch.eye(7).repeat(6, 1, 1)
+        logits[0, 0, 1] = 1.25
+        best, candidates = choose_policy(logits, truth, [20] * 7)
+        self.assertEqual(best["accuracy"], 1.)
+        self.assertEqual(best["policy"]["views"], 2)
+        self.assertEqual(best["policy"]["prior_strength"], 0)
+        self.assertGreaterEqual(best["macro_f1"], candidates[0]["macro_f1"])
+        self.assertEqual(len(candidates), 9)
+        self.assertEqual(candidates[0]["accuracy"], 6 / 7)

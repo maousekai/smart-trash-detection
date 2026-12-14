@@ -61,7 +61,7 @@ def comparison():
         reports.append({"architecture": model.architecture, "accuracy": report["test_accuracy"],
                         "precision": macro["precision"], "recall": macro["recall"],
                         "f1": macro["f1-score"], "parameters": report["parameters"],
-                        "validation_f1": report["validation_macro_f1"]})
+                        "validation_f1": report.get("validation", {}).get("macro_f1", report["validation_macro_f1"])})
     return {"models": reports, "samples": int(macro["support"])}
 
 

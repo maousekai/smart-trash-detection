@@ -21,6 +21,11 @@ IMAGE_SIZE = 224
 SEED = 42
 
 
+def dhash(img):
+    gray = np.asarray(img.resize((9, 8), Image.Resampling.LANCZOS).convert("L"))
+    return int.from_bytes(np.packbits(gray[:, 1:] > gray[:, :-1]).tobytes(), "big")
+
+
 def main():
     images = DATA / "images"
     images.mkdir(parents=True, exist_ok=True)
@@ -58,8 +63,7 @@ def main():
                     continue
                 with Image.open(io.BytesIO(data)) as img:
                     img = ImageOps.exif_transpose(img).convert("RGB")
-                    gray = np.asarray(img.resize((9, 8), Image.Resampling.LANCZOS).convert("L"))
-                    fingerprint = int.from_bytes(np.packbits(gray[:, 1:] > gray[:, :-1]).tobytes(), "big")
+                    fingerprint = dhash(img)
                     resized = img.resize((IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR)
                     np.save(images / f"{digest}.npy", np.asarray(resized))
                 exact[digest] = index
@@ -73,6 +77,8 @@ def main():
                     bucket.append(index)
         print(source, counts[source], flush=True)
 
+    (DATA / "fingerprints.json").write_text(
+        json.dumps({digest: hashes[index] for digest, index in exact.items()}), encoding="utf-8")
     groups = defaultdict(list)
     for i, row in enumerate(rows):
         groups[group(i)].append(row)

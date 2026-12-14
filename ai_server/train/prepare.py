@@ -1,4 +1,4 @@
-"""Build one deduplicated, class-stratified split for all three models."""
+"""Build one deduplicated, class-stratified split for all models."""
 import csv
 import hashlib
 import io

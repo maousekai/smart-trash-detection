@@ -10,7 +10,7 @@ IMAGE_SIZE = 224
 
 
 def backbone(name, pretrained):
-    weights = "DEFAULT" if pretrained else None
+    weights = "IMAGENET1K_V1" if pretrained else None
     model = models.get_model(name, weights=weights)
     if name == "resnet18":
         width = model.fc.in_features

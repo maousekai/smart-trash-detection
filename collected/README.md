@@ -17,3 +17,5 @@ python collected/crawl.py --discover candidates.jsonl
 ```
 
 Lệnh đầu xác thực các tệp đã có và tải lại ảnh thiếu theo danh sách đã duyệt. Lệnh sau ghi một danh sách ứng viên mới từ các chuyên mục trong bảng. Nội dung Commons có thể thay đổi nên cần duyệt lại trước khi dùng ảnh mới.
+
+[Ảnh demo thứ hai](second.jpg) chụp nhiều viên pin AA, do [Cyberpunk](https://commons.wikimedia.org/wiki/File:Diferentes_Pilhas_AA.JPG) công bố theo [CC0](https://creativecommons.org/publicdomain/zero/1.0/). [Thông tin nguồn](second.json) có mã kiểm tra tệp. Ảnh này cũng nằm ngoài ba tập dữ liệu. Chọn ảnh sau khi đánh giá để minh họa ảnh hưởng của hướng chụp, không dùng để tính lại các chỉ số.

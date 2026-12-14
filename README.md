@@ -56,7 +56,7 @@ An IoT-based automated smart trash detection and sorting system. This project us
    ```
 3. Start the server:
    ```bash
-   python app.py  # or the equivalent entry point script
+   python app.py
    ```
 
 ### 2. ESP32 Firmware Setup
@@ -67,7 +67,7 @@ An IoT-based automated smart trash detection and sorting system. This project us
 5. Upload `esp32_controller_firmware.ino` to your main ESP32 controller.
 
 ### 3. Web Dashboard
-Simply open the `web_dashboard/index.html` file in your modern web browser, or serve it locally (e.g., using VS Code Live Server) to access the monitoring interface.
+Open [the local dashboard](http://localhost:5000) after starting the AI server. Drop a photo of one item into **Tải Ảnh Lên** to see its predicted class and confidence. The server serves the dashboard and model together. See the [Vietnamese setup and training guide](ai_server/README.md) for the seven labels, datasets and evaluation.
 
 ---
 

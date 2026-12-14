@@ -31,6 +31,7 @@ CAMERA_INDEX = 0  # 0 = webcam mặc định, 1 = camera ngoài nếu có
 
 # Màu sắc hiển thị (BGR cho OpenCV)
 COLORS = {
+    "glass": (206, 175, 70), "battery": (40, 60, 255), "cardboard": (70, 150, 190),
     "metal":   (129, 185, 16),   # Xanh lá
     "paper":   (246, 130, 59),   # Xanh dương
     "plastic": (11, 158, 245),   # Vàng cam
@@ -39,6 +40,7 @@ COLORS = {
 }
 
 LABELS_VI = {
+    "glass": "Thuy tinh", "battery": "Pin", "cardboard": "Bia carton",
     "metal":   "Kim Loai 🥫",
     "paper":   "Giay 📄",
     "plastic": "Nhua ♻️",
@@ -74,7 +76,7 @@ def send_image_to_server(frame):
         if response.status_code == 200:
             data = response.json()
             if data.get("success"):
-                print(f"[Webcam Test] Ket qua: {data['label_vi']} | Confidence: {data['confidence']:.2%} | Servo: {data['servo_id']}")
+                print(f"[Webcam Test] Ket qua: {data['label_vi']} | Confidence: {data['confidence']:.2%} | {data['architecture']}")
                 return data
             else:
                 print(f"[Webcam Test] Server tra ve loi: {data}")
@@ -133,7 +135,7 @@ def draw_overlay(frame, result, capturing=False):
         pred = result.get("prediction", "error")
         label = result.get("label_vi", "???")
         confidence = result.get("confidence", 0)
-        servo_id = result.get("servo_id", "?")
+        architecture = result.get("architecture", "?")
         
         color = COLORS.get(pred, (128, 128, 128))
         
@@ -170,7 +172,7 @@ def draw_overlay(frame, result, capturing=False):
         cv2.rectangle(frame, (bar_x, bar_y), (bar_x + fill_w, bar_y + bar_h), color, -1)
         
         # Dòng 3: Servo ID
-        cv2.putText(frame, f"Ngan thu: {servo_id}", (px + 10, py + 120),
+        cv2.putText(frame, f"Model: {architecture}", (px + 10, py + 120),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (180, 180, 180), 1)
     
     # Hiệu ứng chụp (flash)

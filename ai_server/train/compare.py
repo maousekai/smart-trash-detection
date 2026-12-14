@@ -2,6 +2,8 @@
 import argparse
 import json
 import time
+from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -27,10 +29,23 @@ def evaluate(net, data, device, batch):
     return metrics, logits.softmax(1)
 
 
+@torch.no_grad()
+def update_average(average, model, decay):
+    """Smooth floating-point weights and BN statistics. Copy counters exactly."""
+    source = model.state_dict()
+    for key, value in average.state_dict().items():
+        if value.is_floating_point():
+            value.lerp_(source[key], 1 - decay)
+        else:
+            value.copy_(source[key])
+
+
 def train(name, train_data, val_data, config, device, folder=OUT):
     torch.manual_seed(config["seed"])
     rng = np.random.default_rng(config["seed"])
     net = build(name).to(device, memory_format=torch.channels_last)
+    average = deepcopy(net).eval().requires_grad_(False)
+    step = 0
     optimizer = torch.optim.AdamW(net.parameters(), lr=config["lr"], weight_decay=.001)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, config["epochs"])
     images, targets = train_data
@@ -45,17 +60,20 @@ def train(name, train_data, val_data, config, device, folder=OUT):
         order = balanced_indices(targets, rng)
         for ids in order.split(config["batch"]):
             x = normalize(images[ids].to(device))
-            x = augment(x, rng, config["flip"], config["brightness"], config["shift"])
+            x = augment(x, rng, config["flip"], config["brightness"], config["shift"],
+                        config["degrees"], config["zoom"])
             y = targets[ids].to(device)
             optimizer.zero_grad(set_to_none=True)
             logits = net(x.contiguous(memory_format=torch.channels_last))
-            loss = nn.functional.cross_entropy(logits, y)
+            loss = nn.functional.cross_entropy(logits, y, label_smoothing=config["smoothing"])
             loss.backward()
             optimizer.step()
+            step += 1
+            update_average(average, net, min(config["ema"], 1 - 1 / step))
             loss_sum += loss.item() * len(ids)
             correct += (logits.detach().argmax(1) == y).sum().item()
         schedule.step()
-        metrics, _ = evaluate(net, val_data, device, config["batch"])
+        metrics, _ = evaluate(average, val_data, device, config["batch"])
         history.append(dict(epoch=epoch, train_loss=loss_sum / len(order),
                             train_accuracy=correct / len(order), val=metrics))
         score = metrics["macro_f1"]
@@ -63,7 +81,7 @@ def train(name, train_data, val_data, config, device, folder=OUT):
             best, best_epoch = score, epoch
             torch.save(dict(architecture=name, labels=list(LABELS), config=config,
                             manifest_sha256=config["manifest_sha256"], best_epoch=epoch,
-                            validation_macro_f1=best, state_dict=net.state_dict()), path)
+                            validation_macro_f1=best, state_dict=average.state_dict()), path)
         print(f"{name} {epoch} train={correct/len(order):.3f} val_F1={score:.4f} "
               f"{time.monotonic()-start:.1f}s", flush=True)
     report = dict(architecture=name, labels=list(LABELS), config=config,
@@ -78,29 +96,36 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--model", choices=NAMES)
     mode.add_argument("--select", action="store_true")
-    parser.add_argument("--epochs", type=int, default=12)
+    parser.add_argument("--epochs", type=int, default=36)
     parser.add_argument("--batch", type=int, default=128)
     parser.add_argument("--lr", type=float, default=.003)
     parser.add_argument("--flip", type=float, default=.5)
     parser.add_argument("--brightness", type=float, default=.15)
     parser.add_argument("--shift", type=int, default=4)
+    parser.add_argument("--degrees", type=float, default=15)
+    parser.add_argument("--zoom", type=float, default=.12)
+    parser.add_argument("--smoothing", type=float, default=.03)
+    parser.add_argument("--ema", type=float, default=.98)
+    parser.add_argument("--output", type=Path, default=OUT)
     args = parser.parse_args()
     if not (args.epochs > 0 and args.batch >= 2 and 0 < args.lr < 1 and
-            0 <= args.flip <= 1 and 0 <= args.brightness <= 1 and 0 <= args.shift < SIZE):
+            0 <= args.flip <= 1 and 0 <= args.brightness <= 1 and 0 <= args.shift < SIZE
+            and 0 <= args.degrees <= 180 and 0 <= args.zoom < 1
+            and 0 <= args.smoothing < 1 and 0 <= args.ema < 1):
         parser.error("Invalid epoch, batch, learning rate or augmentation setting")
     torch.set_num_threads(min(6, torch.get_num_threads()))
     rows, summary = manifest()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if not args.select:
-        config = {k: v for k, v in vars(args).items() if k not in ("model", "select")}
+        config = {k: v for k, v in vars(args).items() if k not in ("model", "select", "output")}
         config.update(seed=SEED, manifest_sha256=summary["manifest_sha256"],
                       size=SIZE, pretrained=False)
         train_data, val_data = load_split(rows, "train"), load_split(rows, "val")
         for name in ([args.model] if args.model else NAMES):
-            train(name, train_data, val_data, config, device)
+            train(name, train_data, val_data, config, device, args.output)
     if not args.model:
         from ai_server.train.report import select
-        select(rows, summary, device)
+        select(rows, summary, device, args.output)
 
 
 if __name__ == "__main__":

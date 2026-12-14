@@ -12,7 +12,8 @@ from ai_server.model import TrashClassifier
 from ai_server.scratch import NAMES, OUT, image_batch, normalize, resize
 from ai_server.taxonomy import LABELS
 from ai_server.train.report import calibrate, read_pair
-from ai_server.train.samples import balanced_indices
+from ai_server.train.compare import update_average
+from ai_server.train.samples import augment, balanced_indices
 
 
 class TrainingTests(unittest.TestCase):
@@ -52,3 +53,28 @@ class TrainingTests(unittest.TestCase):
         y[:10] = 0
         self.assertIsNone(calibrate(y, probs)["threshold"])
         self.assertIsNone(calibrate(y[1:15], probs[1:15])["threshold"])
+
+    def test_augmentation_is_seeded_and_can_be_disabled(self):
+        batch = torch.linspace(-1, 1, 2 * 3 * 64 * 64).reshape(2, 3, 64, 64)
+        unchanged = augment(batch, np.random.default_rng(42), 0, 0, 0, 0, 0)
+        torch.testing.assert_close(unchanged, batch)
+        a = augment(batch, np.random.default_rng(42), .5, .15, 4)
+        b = augment(batch, np.random.default_rng(42), .5, .15, 4)
+        self.assertEqual(a.shape, batch.shape)
+        self.assertTrue(torch.equal(a, b))
+        self.assertFalse(torch.equal(batch, a))
+        self.assertLessEqual(a.abs().max().item(), 1.)
+
+    def test_ema_updates_batchnorm_buffers_and_parameters(self):
+        current = torch.nn.BatchNorm2d(2)
+        average = torch.nn.BatchNorm2d(2)
+        with torch.no_grad():
+            current.weight.fill_(3.)
+            current.running_mean.fill_(4.)
+            current.num_batches_tracked.fill_(7)
+        update_average(average, current, .75)
+        torch.testing.assert_close(average.weight, torch.full((2,), 1.5))
+        torch.testing.assert_close(average.running_mean, torch.ones(2))
+        self.assertEqual(average.num_batches_tracked.item(), 7)
+        update_average(average, current, 0.)
+        torch.testing.assert_close(average.state_dict(), current.state_dict())

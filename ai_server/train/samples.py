@@ -61,13 +61,16 @@ def balanced_indices(targets, rng):
     return torch.from_numpy(rng.permutation(np.concatenate(groups)))
 
 
-def augment(x, rng, flip, brightness, shift):
-    """Horizontal flip, translation with reflected edges and brightness jitter."""
-    if shift:
-        padded = torch.nn.functional.pad(x, [shift] * 4, mode="reflect")
-        offsets = rng.integers(0, 2 * shift + 1, (len(x), 2))
-        x = torch.stack([img[:, y:y+SIZE, z:z+SIZE] for img, (y, z) in zip(padded, offsets)])
-    mask = x.new_tensor(rng.random(len(x)) < flip, dtype=torch.bool)[:, None, None, None]
-    x = torch.where(mask, x.flip(3), x)
-    scale = x.new_tensor(rng.uniform(1 - brightness, 1 + brightness, len(x)))
-    return ((x + 1) * scale[:, None, None, None] - 1).clamp_(-1, 1)
+def augment(x, rng, flip, brightness, shift, degrees=15, zoom=.12):
+    """One resampling step for flip, scale, rotation and translation per image."""
+    n = len(x)
+    angle = np.deg2rad(rng.uniform(-degrees, degrees, n))
+    scale = rng.uniform(1 - zoom, 1 + zoom, n)
+    mirror = np.where(rng.random(n) < flip, -1, 1)
+    dx, dy = rng.uniform(-shift, shift, (2, n)) * (2 / SIZE)
+    c, s = np.cos(angle) * scale, np.sin(angle) * scale
+    theta = np.stack((mirror * c, -s, dx, mirror * s, c, dy), axis=1).reshape(n, 2, 3)
+    grid = torch.nn.functional.affine_grid(x.new_tensor(theta), x.shape, align_corners=False)
+    x = torch.nn.functional.grid_sample(x, grid, padding_mode="reflection", align_corners=False)
+    gain = x.new_tensor(rng.uniform(1 - brightness, 1 + brightness, n))
+    return ((x + 1) * gain[:, None, None, None] - 1).clamp_(-1, 1)

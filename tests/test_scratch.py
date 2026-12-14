@@ -105,3 +105,84 @@ class TrainingTests(unittest.TestCase):
         self.assertGreaterEqual(best["macro_f1"], candidates[0]["macro_f1"])
         self.assertEqual(len(candidates), 9)
         self.assertEqual(candidates[0]["accuracy"], 6 / 7)
+
+
+class ResumeTests(unittest.TestCase):
+    def test_resume_matches_uninterrupted_training(self):
+        from ai_server.train.compare import train
+
+        config = dict(seed=42, batch=7, lr=.003, epochs=4, flip=.5, brightness=.15,
+                      shift=4, degrees=15, zoom=.12, smoothing=.03, ema=.98,
+                      size=64, pretrained=False, manifest_sha256="sample")
+        x = torch.randint(0, 256, (14, 64, 64, 3), generator=torch.Generator().manual_seed(42),
+                          dtype=torch.uint8)
+        data = x, torch.arange(7).repeat(2)
+        cpu = torch.device("cpu")
+        for name in NAMES:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                train(name, data, data, config, cpu, base)
+                saved = base / "checkpoints" / name
+                self.assertEqual(sorted(f.name for f in saved.iterdir()), ["epoch_02.pt", "epoch_04.pt"])
+                checkpoint = saved / "epoch_02.pt"
+                other = base / "resumed"
+                with self.assertRaisesRegex(ValueError, "same dataset"):
+                    train(name, data, data, dict(config, manifest_sha256="different"), cpu, other, checkpoint)
+                train(name, data, data, config, cpu, other, checkpoint)
+                final = Path("checkpoints") / name / "epoch_04.pt"
+                original = torch.load(base / final, map_location="cpu", weights_only=True)
+                resumed = torch.load(other / final, map_location="cpu", weights_only=True)
+                self.assertEqual(original["history"], resumed["history"])
+                self.assertEqual(original["schedule"], resumed["schedule"])
+                self.assertEqual(original["best"]["best_epoch"], resumed["best"]["best_epoch"])
+                torch.testing.assert_close(original["best"]["state_dict"], resumed["best"]["state_dict"],
+                                           rtol=0, atol=0)
+                torch.testing.assert_close(original["optimizer"]["state"], resumed["optimizer"]["state"],
+                                           rtol=0, atol=0)
+                for key in ("model", "average", "torch_rng"):
+                    torch.testing.assert_close(original[key], resumed[key], rtol=0, atol=0)
+
+    def test_six_distinct_views_for_asymmetric_image(self):
+        from ai_server.train.collected import variants
+
+        photo = Image.fromarray(np.random.default_rng(42).integers(
+            0, 256, (85, 103, 3), dtype=np.uint8))
+        views = dict(variants(photo))
+        self.assertEqual(len({view.tobytes() for view in views.values()}), 6)
+        self.assertTrue(all(view.size == (224, 224) for view in views.values()))
+
+    def test_architectures_are_built_from_basic_layers(self):
+        from ai_server.scratch import BasicBlock, DepthwiseSeparable, build
+
+        self.assertEqual(NAMES, ("resnet18", "mobilenet_v1"))
+        resnet, mobile = [build(name) for name in NAMES]
+        self.assertEqual(sum(isinstance(m, BasicBlock) for m in resnet.modules()), 8)
+        separable = [m for m in mobile.modules() if isinstance(m, DepthwiseSeparable)]
+        self.assertEqual(len(separable), 13)
+        for block in separable:
+            self.assertEqual(block[0].groups, block[0].in_channels)
+            self.assertEqual(block[3].kernel_size, (1, 1))
+        for net in (resnet, mobile):
+            self.assertEqual(net.eval()(torch.zeros(1, 3, 64, 64)).shape, (1, len(LABELS)))
+
+
+class PublishedExperimentTests(unittest.TestCase):
+    def test_same_split_twenty_epochs_and_valid_test_totals(self):
+        dataset = json.loads((OUT / "dataset.json").read_text())
+        self.assertEqual(dataset["commons_originals_by_label"], dict.fromkeys(LABELS, 30))
+        self.assertEqual(dataset["commons_train_samples"], 1260)
+        counts = dataset["split_by_label"]
+        expected = [counts[label]["test"] for label in LABELS]
+        self.assertEqual(sum(expected), 1294)
+        configs = []
+        for name in NAMES:
+            report, _ = read_pair(OUT, name, dataset["manifest_sha256"])
+            configs.append(report["config"])
+            self.assertFalse(report["config"]["pretrained"])
+            self.assertEqual([e["epoch"] for e in report["history"]], list(range(1, 21)))
+            best = max(report["history"], key=lambda e: e["val"]["macro_f1"])
+            self.assertEqual(report["best_epoch"], best["epoch"])
+            matrix = np.asarray(report["confusion_matrix"])
+            self.assertEqual(matrix.sum(axis=1).tolist(), expected)
+            self.assertAlmostEqual(matrix.trace() / matrix.sum(), report["test_accuracy"])
+        self.assertEqual(configs[0], configs[1])

@@ -29,7 +29,7 @@ jobs:
             /ai_server/*.py
             /ai_server/requirements-web.txt
             /ai_server/train/*.py
-            /ai_server/model/scratch/
+            /ai_server/model/colab/
             /web_classifier/
             /tests/test_api.py
             /tests/test_scratch.py

@@ -10,7 +10,7 @@ import numpy as np
 from ai_server.scratch import NAMES, OUT
 from ai_server.taxonomy import LABELS
 
-TITLES = ("ShuffleNetV2 ×0.5", "MiniVGG")
+TITLES = ("ResNet-18", "MobileNetV1")
 COLORS = ("#006b83", "#b34a18")
 
 
@@ -86,7 +86,7 @@ def render(folder=OUT):
     fig, ax = plt.subplots(figsize=(11, 5))
     split = dataset["split_by_label"]
     train = [split[k]["train"] for k in LABELS]
-    for i, (counts, label) in enumerate(((train, "Ảnh train gốc"),
+    for i, (counts, label) in enumerate(((train, "Mẫu train trước cân bằng"),
                                         ([sum(train) // len(labels)] * len(labels), "Lượt lấy mẫu mỗi epoch"))):
         bars = ax.bar(np.arange(len(labels)) + (i - .5) * .38, counts, .38,
                       label=label, color=COLORS[i])

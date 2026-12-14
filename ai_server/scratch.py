@@ -5,34 +5,64 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 from torch import nn
-from torchvision.models import shufflenet_v2_x0_5
 
 if __package__:
     from .taxonomy import LABELS
 else:
     from taxonomy import LABELS
 
-NAMES = ("shufflenet_v2_x0_5", "mini_vgg")
-OUT = Path(__file__).resolve().parent / "model" / "scratch"
+NAMES = ("resnet18", "mobilenet_v1")
+OUT = Path(__file__).resolve().parent / "model" / "colab"
 SIZE = 64
 
 
+class BasicBlock(nn.Module):
+    """ResNet basic block with a projection when the shape changes."""
+    def __init__(self, source, width, stride=1):
+        super().__init__()
+        self.branch = nn.Sequential(
+            nn.Conv2d(source, width, 3, stride=stride, padding=1, bias=False),
+            nn.BatchNorm2d(width), nn.ReLU(inplace=True),
+            nn.Conv2d(width, width, 3, padding=1, bias=False),
+            nn.BatchNorm2d(width))
+        self.skip = nn.Identity() if stride == 1 and source == width else nn.Sequential(
+            nn.Conv2d(source, width, 1, stride=stride, bias=False), nn.BatchNorm2d(width))
+
+    def forward(self, x):
+        return torch.relu(self.branch(x) + self.skip(x))
+
+
+class DepthwiseSeparable(nn.Sequential):
+    """MobileNetV1 spatial filtering per channel, then pointwise channel mixing."""
+    def __init__(self, source, width, stride=1):
+        super().__init__(
+            nn.Conv2d(source, source, 3, stride=stride, padding=1, groups=source, bias=False),
+            nn.BatchNorm2d(source), nn.ReLU(inplace=True),
+            nn.Conv2d(source, width, 1, bias=False),
+            nn.BatchNorm2d(width), nn.ReLU(inplace=True))
+
+
 def build(name):
-    if name == NAMES[0]:
-        return shufflenet_v2_x0_5(weights=None, num_classes=len(LABELS))
-    if name != "mini_vgg":
-        raise ValueError(f"Unknown network: {name}")
-    # Two small convolutions per stage; global pooling replaces VGG's dense stack.
-    layers = []
-    channels = 3
-    for width in (16, 32, 64, 96):
-        for _ in range(2):
-            layers.extend([nn.Conv2d(channels, width, 3, padding=1, bias=False),
-                           nn.BatchNorm2d(width), nn.ReLU(inplace=True)])
+    # Both networks see the same 64x64 RGB input. No model zoo or pretrained layers.
+    layers = [nn.Conv2d(3, 16, 3, stride=2, padding=1, bias=False),
+              nn.BatchNorm2d(16), nn.ReLU(inplace=True)]
+    channels = 16
+    if name == "resnet18":
+        # ResNet-18 (2, 2, 2, 2), quarter-width, small-image stem without max pooling.
+        for i, width in enumerate((16, 32, 64, 128)):
+            layers.extend([BasicBlock(channels, width, 1 if i == 0 else 2),
+                           BasicBlock(width, width)])
             channels = width
-        layers.append(nn.MaxPool2d(2))
+    elif name == "mobilenet_v1":
+        # MobileNetV1 with width multiplier 0.5 and 13 depthwise-separable layers.
+        for width, stride in [(32, 1), (64, 2), (64, 1), (128, 2), (128, 1),
+                              (256, 2), *[(256, 1)] * 5, (512, 2), (512, 1)]:
+            layers.append(DepthwiseSeparable(channels, width, stride))
+            channels = width
+    else:
+        raise ValueError(f"Unknown network: {name}")
     return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1), nn.Flatten(),
-                         nn.Dropout(.25), nn.Linear(channels, len(LABELS)))
+                         nn.Dropout(.2), nn.Linear(channels, len(LABELS)))
 
 
 def resize(rgb):

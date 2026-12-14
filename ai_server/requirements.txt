@@ -1,5 +1,7 @@
 fastapi
 uvicorn
+websockets
+python-multipart
 Pillow
 numpy
 scikit-learn

@@ -14,10 +14,13 @@ from fastapi import FastAPI, File, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 import io
 
-from model import TrashClassifier
+if __package__:
+    from .model import TrashClassifier
+else:
+    from model import TrashClassifier
 
 # Khởi tạo thư mục chính
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -93,6 +96,8 @@ def save_json(filepath, data):
 
 # Khởi tạo trạng thái ban đầu — 3 loại rác chính + ngăn "Khác"
 stats = load_json(STATS_FILE, {"metal": 0, "paper": 0, "plastic": 0, "other": 0})
+for label in classifier.labels:
+    stats.setdefault(label, 0)
 history = load_json(HISTORY_FILE, [])
 bin_levels = load_json(LEVELS_FILE, {"metal": 0, "paper": 0, "plastic": 0, "other": 0})
 
@@ -116,11 +121,21 @@ async def predict_image(image: UploadFile = File(...)):
     global stats, history
     try:
         # Đọc dữ liệu ảnh gửi lên
-        contents = await image.read()
-        pil_img = Image.open(io.BytesIO(contents))
+        max_bytes = 12 * 1024 * 1024
+        contents = await image.read(max_bytes + 1)
+        if len(contents) > max_bytes:
+            return JSONResponse(status_code=413, content={"error": "Ảnh vượt quá 12 MB"})
+        try:
+            with Image.open(io.BytesIO(contents)) as source:
+                if source.width * source.height > 30_000_000:
+                    return JSONResponse(status_code=413, content={"error": "Ảnh vượt quá 30 megapixel"})
+                pil_img = ImageOps.exif_transpose(source).convert("RGB")
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+            return JSONResponse(status_code=400, content={"error": "Không đọc được ảnh"})
+        prediction, confidence, label_vi = classifier.predict(pil_img)
         
         # Lưu ảnh chụp mới nhất vào thư mục uploads
-        timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         filename = f"capture_{timestamp_str}.jpg"
         filepath = os.path.join(UPLOADS_DIR, filename)
         pil_img.save(filepath)
@@ -128,12 +143,6 @@ async def predict_image(image: UploadFile = File(...)):
         # Lưu cả file ảnh "latest.jpg" để hiển thị trên web dashboard
         latest_path = os.path.join(UPLOADS_DIR, "latest.jpg")
         pil_img.save(latest_path)
-
-        # Chạy model nhận diện
-        prediction, confidence, label_vi = classifier.predict(pil_img)
-        
-        if prediction == "error":
-            return JSONResponse(status_code=500, content={"success": False, "error": "Inference failed"})
 
         # Đảm bảo key tồn tại trong stats (phòng trường hợp data cũ)
         if prediction not in stats:
@@ -344,5 +353,5 @@ else:
 if __name__ == "__main__":
     import uvicorn
     # Chạy server tại port 5000, lắng nghe tất cả các IP trong mạng
-    uvicorn.run("app:app", host="0.0.0.0", port=5000, reload=False)
+    uvicorn.run(app, host="0.0.0.0", port=5000)
 

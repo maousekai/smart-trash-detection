@@ -1,124 +1,107 @@
-"""Train and compare seven-class transfer-learning heads on a shared manifest."""
+"""Train two fresh CNNs, select by validation macro-F1, then evaluate on test."""
 import argparse
-import csv
 import json
-import os
-import shutil
+import time
 
 import numpy as np
 import torch
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
+from sklearn.metrics import f1_score
 from torch import nn
-from torch.utils.data import Dataset, DataLoader
 
-from ai_server.networks import ARCHITECTURES, backbone, classification_head, normalize
+from ai_server.scratch import NAMES, OUT, SIZE, build, normalize
 from ai_server.taxonomy import LABELS
-from ai_server.train.prepare import DATA, ROOT, SEED
-
-OUT = ROOT / "ai_server" / "model" / "seven_class"
-
-
-class Images(Dataset):
-    def __init__(self, rows):
-        self.rows = rows
-
-    def __len__(self):
-        return len(self.rows)
-
-    def __getitem__(self, index):
-        digest = self.rows[index]["sha256"]
-        return np.load(DATA / "images" / f"{digest}.npy", allow_pickle=False)
+from ai_server.train.prepare import SEED
+from ai_server.train.samples import augment, balanced_indices, load_split, manifest, sha256
 
 
-@torch.no_grad()
-def extract(model, rows, device):
-    features = []
-    loader = DataLoader(Images(rows), batch_size=48, shuffle=False)
-    for batch in loader:
-        x = normalize(batch.to(device))
-        # Both views belong to the same sample and share the same split.
-        features.append((model(x) + model(x.flip([-1]))).mul_(.5).cpu())
-    return torch.cat(features).to(device)
+@torch.inference_mode()
+def evaluate(net, data, device, batch):
+    net.eval()
+    images, targets = data
+    logits = torch.cat([net(normalize(x.to(device))).cpu() for x in images.split(batch)])
+    preds = logits.argmax(1)
+    metrics = dict(loss=nn.functional.cross_entropy(logits, targets).item(),
+                   accuracy=(preds == targets).float().mean().item(),
+                   macro_f1=float(f1_score(targets.numpy(), preds.numpy(), average="macro",
+                                           labels=range(len(LABELS)), zero_division=0)))
+    return metrics, logits.softmax(1)
 
 
-def train(name, rows, device, epochs):
-    torch.manual_seed(SEED)
-    extractor, width = backbone(name, pretrained=True)
-    extractor.to(device)
-    print(f"Extracting {name} features for {len(rows)} images on {device}", flush=True)
-    features = extract(extractor, rows, device)
-    labels = list(LABELS)
-    targets = torch.tensor([labels.index(r["label"]) for r in rows], device=device)
-    split = {s: torch.tensor([i for i,r in enumerate(rows) if r["split"] == s], device=device)
-             for s in ("train", "val", "test")}
-    net = classification_head(width, len(labels)).to(device)
-    optimizer = torch.optim.AdamW(net.parameters(), lr=.0005)
-    weights = targets[split["train"]].bincount().float().rsqrt()
-    criterion = nn.CrossEntropyLoss(weight=weights)
-    best_score = -1
-    for epoch in range(1, epochs + 1):
+def train(name, train_data, val_data, config, device, folder=OUT):
+    torch.manual_seed(config["seed"])
+    rng = np.random.default_rng(config["seed"])
+    net = build(name).to(device, memory_format=torch.channels_last)
+    optimizer = torch.optim.AdamW(net.parameters(), lr=config["lr"], weight_decay=.001)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, config["epochs"])
+    images, targets = train_data
+    history = []
+    best = -1
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.pt"
+    for epoch in range(1, config["epochs"] + 1):
+        start = time.monotonic()
         net.train()
-        train_indices = split["train"]
-        order = train_indices[torch.randperm(len(train_indices), device=device)]
-        for indices in order.split(128):
-            optimizer.zero_grad()
-            loss = criterion(net(features[indices]), targets[indices])
+        loss_sum = correct = 0
+        order = balanced_indices(targets, rng)
+        for ids in order.split(config["batch"]):
+            x = normalize(images[ids].to(device))
+            x = augment(x, rng, config["flip"], config["brightness"], config["shift"])
+            y = targets[ids].to(device)
+            optimizer.zero_grad(set_to_none=True)
+            logits = net(x.contiguous(memory_format=torch.channels_last))
+            loss = nn.functional.cross_entropy(logits, y)
             loss.backward()
             optimizer.step()
-        net.eval()
-        with torch.no_grad():
-            preds = net(features[split["val"]]).argmax(1).cpu()
-        score = f1_score(targets[split["val"]].cpu(), preds, average="macro")
-        if score > best_score:
-            best_score, best_epoch = score, epoch
-            best = {k: v.detach().clone().cpu() for k, v in net.state_dict().items()}
-    net.load_state_dict(best)
-    idx = split["test"]
-    with torch.no_grad():
-        preds = net(features[idx]).argmax(1).cpu()
-    truth = targets[idx].cpu()
-    result = {"architecture": name, "epochs": epochs, "best_epoch": best_epoch,
-              "validation_macro_f1": float(best_score), "test_accuracy": accuracy_score(truth, preds),
-              "test_macro_f1": f1_score(truth, preds, average="macro"),
-              "test_report": classification_report(truth, preds, target_names=labels, output_dict=True),
-              "confusion_matrix": confusion_matrix(truth, preds).tolist(), "labels": labels}
-    torch.save({"architecture": name, "labels": labels, "head": best}, OUT / f"{name}.pt")
-    (OUT / f"{name}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(name, best_epoch, best_score, result["test_accuracy"], flush=True)
+            loss_sum += loss.item() * len(ids)
+            correct += (logits.detach().argmax(1) == y).sum().item()
+        schedule.step()
+        metrics, _ = evaluate(net, val_data, device, config["batch"])
+        history.append(dict(epoch=epoch, train_loss=loss_sum / len(order),
+                            train_accuracy=correct / len(order), val=metrics))
+        score = metrics["macro_f1"]
+        if score > best:
+            best, best_epoch = score, epoch
+            torch.save(dict(architecture=name, labels=list(LABELS), config=config,
+                            manifest_sha256=config["manifest_sha256"], best_epoch=epoch,
+                            validation_macro_f1=best, state_dict=net.state_dict()), path)
+        print(f"{name} {epoch} train={correct/len(order):.3f} val_F1={score:.4f} "
+              f"{time.monotonic()-start:.1f}s", flush=True)
+    report = dict(architecture=name, labels=list(LABELS), config=config,
+                  manifest_sha256=config["manifest_sha256"], checkpoint_sha256=sha256(path),
+                  parameters=sum(p.numel() for p in net.parameters()), best_epoch=best_epoch,
+                  validation_macro_f1=best, history=history)
+    path.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
-def select():
-    scores = {n: json.loads((OUT / f"{n}.json").read_text())["validation_macro_f1"]
-              for n in ARCHITECTURES}
-    name = max(scores, key=scores.get)
-    # Keep the web model usable offline. AlexNet uses its published ImageNet
-    # checkpoint at first launch because its backbone exceeds GitHub's file limit.
-    if name != "alexnet":
-        extractor, _ = backbone(name, pretrained=True)
-        torch.save(extractor.state_dict(), OUT / "backbone.pt")
-    elif (OUT / "backbone.pt").exists():
-        (OUT / "backbone.pt").unlink()
-    (OUT / "selected.json").write_text(json.dumps({"architecture": name}, indent=2))
-    shutil.copyfile(DATA / "dataset.json", OUT / "dataset.json")
-    print(f"Selected {name} by validation macro-F1", flush=True)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--model", choices=NAMES)
+    mode.add_argument("--select", action="store_true")
+    parser.add_argument("--epochs", type=int, default=12)
+    parser.add_argument("--batch", type=int, default=128)
+    parser.add_argument("--lr", type=float, default=.003)
+    parser.add_argument("--flip", type=float, default=.5)
+    parser.add_argument("--brightness", type=float, default=.15)
+    parser.add_argument("--shift", type=int, default=4)
+    args = parser.parse_args()
+    if not (args.epochs > 0 and args.batch >= 2 and 0 < args.lr < 1 and
+            0 <= args.flip <= 1 and 0 <= args.brightness <= 1 and 0 <= args.shift < SIZE):
+        parser.error("Invalid epoch, batch, learning rate or augmentation setting")
+    torch.set_num_threads(min(6, torch.get_num_threads()))
+    rows, summary = manifest()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if not args.select:
+        config = {k: v for k, v in vars(args).items() if k not in ("model", "select")}
+        config.update(seed=SEED, manifest_sha256=summary["manifest_sha256"],
+                      size=SIZE, pretrained=False)
+        train_data, val_data = load_split(rows, "train"), load_split(rows, "val")
+        for name in ([args.model] if args.model else NAMES):
+            train(name, train_data, val_data, config, device)
+    if not args.model:
+        from ai_server.train.report import select
+        select(rows, summary, device)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=ARCHITECTURES)
-    parser.add_argument("--epochs", type=int, default=35)
-    parser.add_argument("--select", action="store_true")
-    args = parser.parse_args()
-    os.environ.setdefault("TORCH_HOME", str(DATA))
-    OUT.mkdir(exist_ok=True, parents=True)
-    torch.set_num_threads(min(6, torch.get_num_threads()))
-    if args.select:
-        select()
-    else:
-        with (DATA / "manifest.csv").open(encoding="utf-8") as file:
-            rows = list(csv.DictReader(file))
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        for name in [args.model] if args.model else ARCHITECTURES:
-            train(name, rows, device, args.epochs)
-        if not args.model:
-            select()
+    main()

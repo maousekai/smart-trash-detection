@@ -1,85 +1,30 @@
-# Smart Trash Detection 🗑️♻️
+# Smart Trash · Phân loại rác qua ảnh
 
-An IoT-based automated smart trash detection and sorting system. This project uses an **ESP32-CAM** to capture images of trash, sends them to a local **AI-powered server** for classification, and triggers an **ESP32 Controller** to actuate servos/steppers to sort the trash into the correct bin.
+[**Mở Google Colab**](https://colab.research.google.com/drive/11iBevXaRv599544d8Yd0YLvheReupUFv?usp=sharing) · [Notebook trong Git](SmartTrash.ipynb) · [Kết quả CSV](ai_server/model/colab/comparison.csv) · [Tài liệu huấn luyện](ai_server/README.md)
 
-![Smart Trash Detection](https://img.shields.io/badge/IoT-ESP32-blue.svg)
-![AI Classification](https://img.shields.io/badge/AI-Computer_Vision-orange.svg)
+## Demo trên Google Colab
 
----
+1. Mở notebook và giữ `CHE_DO = "demo"`. Chọn **Thời gian chạy → Chạy tất cả**.
+2. Xem bảng kết quả và dự đoán ảnh mẫu. Ở ô cuối, bấm **Chọn tệp** để tải ảnh của bạn lên Colab. Có thể chạy lại riêng ô này để thử ảnh khác.
+3. Notebook nạp riêng trọng số [ResNet-18](ai_server/model/colab/resnet18.pt) và [MobileNetV3-Small](ai_server/model/colab/mobilenet_v3_small.pt) rồi gọi `model.predict()` ngay trong phiên Python. Không cần bật máy chủ hay GPU để demo.
 
-## 🌟 Features
+## Kết quả 20 epoch
 
-- **AI Image Classification**: Uses a trained machine learning model (Python backend) to accurately classify types of trash.
-- **ESP32-CAM Integration**: Automatically captures images when an object is detected.
-- **Automated Mechanical Sorting**: A secondary ESP32 controller manages a mechanical sorting system using servo and stepper motors.
-- **Web Dashboard**: A beautiful, real-time monitoring interface for viewing system status, detection history, and statistics.
+ResNet-18 là baseline với kết nối tắt. MobileNetV3-Small dùng các khối residual đảo, cơ chế chú ý kênh và Hard-Swish. Cả hai mạng tự xây bằng PyTorch, khởi tạo ngẫu nhiên và dùng chung dữ liệu. **ResNet-18** được chọn theo macro-F1 validation.
 
----
+| Mạng | Epoch tốt nhất | Đúng trên test | Accuracy test | Macro-F1 test |
+| --- | ---: | ---: | ---: | ---: |
+| ResNet-18 | 20 | 922/1.294 | 71,25% | 68,51% |
+| MobileNetV3-Small | 15 | 906/1.294 | 70,02% | 67,41% |
 
-## 📁 Project Structure
+![So sánh trên cùng tập test](ai_server/model/colab/comparison.png)
 
-```text
-📦 smart-trash-detection
- ┣ 📂 ai_server/             # Python backend handling image uploads and AI inference
- ┣ 📂 docs/                  # Project documentation, including 3D design files
- ┣ 📂 esp32_firmware/        # Arduino/C++ code for ESP32 microcontrollers
- ┃ ┣ 📂 esp32_cam_firmware/  # Captures images and posts to the AI server
- ┃ ┗ 📂 esp32_controller_firmware/ # Controls the sorting mechanism (motors)
- ┣ 📂 tests/                 # Scripts to test individual components (APIs, motors)
- ┗ 📂 web_dashboard/         # Frontend web application for monitoring (HTML/CSS/JS)
-```
+[Đường học](ai_server/model/colab/curves.png) · [Ma trận nhầm lẫn](ai_server/model/colab/confusion.png) · [Phân bố dữ liệu](ai_server/model/colab/balance.png)
 
----
+## Tái lập thí nghiệm
 
-## 🛠️ Hardware Requirements
+Ba bộ ảnh Kaggle sau lọc cung cấp 12.917 ảnh. [210 ảnh tự crawl từ Wikimedia Commons](collected/README.md) tạo 1.260 mẫu bổ sung chỉ cho train. Tổng cộng có 11.591 mẫu train, 1.292 ảnh validation và 1.294 ảnh test. Mỗi epoch lấy đều 1.655 lượt mỗi lớp.
 
-- **ESP32-CAM module** (for computer vision)
-- **ESP32 Development Board** (for mechanism control)
-- **Servo Motor(s)** & **Stepper Motor(s)** (for the sorting mechanism)
-- Sensors (e.g., Ultrasonic or IR sensors to detect trash arrival)
-- Power supply, jumper wires, and breadboard
-- 3D Printed Trash Bin (see `docs/3d_design.md`)
+Chọn `train` để chạy mới hoặc `resume` để tiếp tục từ [checkpoint](colab_checkpoints) đã lưu mỗi 2 epoch. Chẳng hạn, đặt `EPOCH_GIT = 18` và chọn tên thư mục mới để chạy tiếp hai epoch cuối. Có thể bật `LUU_DRIVE` khi train để giữ tệp sau khi Colab ngắt kết nối.
 
----
-
-## 🚀 Setup & Installation
-
-### 1. AI Server Setup
-1. Navigate to the `ai_server/` directory.
-2. Set up a Python virtual environment and install the required dependencies:
-   ```bash
-   python -m venv .venv
-   # On Windows: .venv\Scripts\activate
-   # On Linux/Mac: source .venv/bin/activate
-   
-   pip install -r requirements.txt
-   ```
-3. Start the server:
-   ```bash
-   python app.py  # or the equivalent entry point script
-   ```
-
-### 2. ESP32 Firmware Setup
-1. Open the firmware folders in the **Arduino IDE**.
-2. Make sure you have the ESP32 board manager installed.
-3. Update the `wifi_config.h` files with your local Wi-Fi `SSID` and `PASSWORD`, as well as the **IP address** of the machine running the AI Server.
-4. Upload `esp32_cam_firmware.ino` to your ESP32-CAM.
-5. Upload `esp32_controller_firmware.ino` to your main ESP32 controller.
-
-### 3. Web Dashboard
-Simply open the `web_dashboard/index.html` file in your modern web browser, or serve it locally (e.g., using VS Code Live Server) to access the monitoring interface.
-
----
-
-## 🤝 Contributing
-
-Contributions are always welcome! 
-1. Fork the project
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📝 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+Chi tiết về tham số, kiểm tra dữ liệu và lệnh chạy cục bộ nằm trong [tài liệu kỹ thuật](ai_server/README.md). Phần web cũ vẫn nằm trong kho mã và không tham gia quy trình Colab. [Giấy phép mã nguồn](LICENSE) · [Giấy phép theo từng ảnh](collected/manifest.csv)

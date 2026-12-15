@@ -200,27 +200,28 @@
               <i class="fa-solid fa-camera"></i> Nhận Diện Rác Thải
             </div>
             <div class="card-tabs">
-              <button class="tab-btn active" id="tab-live"><i class="fa-solid fa-video"></i> Camera</button>
-              <button class="tab-btn" id="tab-upload"><i class="fa-solid fa-upload"></i> Tải Ảnh Lên</button>
+              <button class="tab-btn" id="tab-live"><i class="fa-solid fa-video"></i> Camera</button>
+              <button class="tab-btn active" id="tab-upload"><i class="fa-solid fa-upload"></i> Tải Ảnh Lên</button>
             </div>
           </div>
           
           <!-- Tab 1: Live Stream Preview -->
-          <div class="tab-content" id="content-live">
+          <div class="tab-content hidden" id="content-live">
             <div class="camera-stream-wrapper">
-              <img src="/uploads/latest.jpg" id="latest-image" alt="Chưa có ảnh chụp" onerror="this.src='https://placehold.co/600x450/111122/ffffff?text=Waiting+for+capture...'">
+              <img src="/uploads/latest.jpg" id="latest-image" alt="Chưa có ảnh chụp">
               <div class="stream-badge"><i class="fa-solid fa-video"></i> LATEST CAMERA CAPTURE</div>
             </div>
           </div>
 
           <!-- Tab 2: Upload local image to test -->
-          <div class="tab-content hidden" id="content-upload">
+          <div class="tab-content" id="content-upload">
             <div class="upload-dropzone" id="dropzone">
               <input type="file" id="file-input" accept="image/*" style="display: none;">
               <div class="dropzone-prompt" id="dropzone-prompt">
                 <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
-                <p class="upload-text">Kéo thả ảnh rác vào đây hoặc <span class="browse-btn" id="browse-btn">chọn từ máy</span></p>
-                <p class="upload-subtext">Hỗ trợ JPG, JPEG, PNG</p>
+                <p class="upload-text">Kéo thả ảnh rác vào đây hoặc <button type="button" class="browse-btn" id="browse-btn">chọn từ máy</button></p>
+                <p class="upload-subtext">Gửi ảnh một món rác để nhận diện pin, bìa carton, thủy tinh, kim loại, giấy, nhựa hoặc rác khác.</p>
+                <p class="upload-subtext">JPG, PNG hoặc WebP · Tối đa 12 MB</p>
               </div>
               <div class="preview-container hidden" id="preview-container">
                 <img id="upload-preview" src="" alt="Preview">
@@ -240,7 +241,7 @@
           </div>
           <div class="prediction-content">
             <div class="pred-label-container">
-              <div class="pred-text" id="pred-class-text">Đang Chờ Rác...</div>
+              <div class="pred-text" id="pred-class-text" aria-live="polite">Đang Chờ Rác...</div>
               <div class="pred-confidence-badge" id="pred-confidence-val">--%</div>
             </div>
             <div class="progress-bar-container">

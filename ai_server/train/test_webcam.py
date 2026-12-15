@@ -1,7 +1,7 @@
 """
 Test Webcam — Nhận diện rác trực tiếp trên camera laptop (PyTorch)
 ====================================================================
-Sử dụng model PyTorch EfficientNet-B0 đã train để nhận diện rác qua webcam.
+Sử dụng model 7 lớp đã train để nhận diện rác qua webcam.
 
 Phím điều khiển:
   SPACE  : Chụp 1 frame và phân loại
@@ -19,10 +19,13 @@ import time
 import numpy as np
 import requests
 
-import torch
-import torch.nn as nn
-from torchvision import models, transforms
-from PIL import Image
+if __package__:
+    from ai_server.model import TrashClassifier
+    from ai_server.taxonomy import LABELS
+else:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from model import TrashClassifier
+    from taxonomy import LABELS
 
 # Reconfigure stdout to use UTF-8 on Windows
 if sys.platform.startswith('win'):
@@ -32,17 +35,9 @@ if sys.platform.startswith('win'):
 # CẤU HÌNH
 # ────────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL_DIR = os.path.join(BASE_DIR, "model")
 UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
-MODEL_PATH = os.path.join(MODEL_DIR, "best_trash_classifier.pth")
-FALLBACK_MODEL_PATH = os.path.join(MODEL_DIR, "trash_classifier.pth")
-LABELS_PATH = os.path.join(MODEL_DIR, "labels.txt")
-
 # Server API
 API_URL = "http://localhost:5000/predict"
-
-# Ngưỡng confidence
-CONFIDENCE_THRESHOLD = 0.6
 
 # Cấu hình webcam
 CAMERA_INDEX = 0
@@ -52,6 +47,7 @@ AUTO_INTERVAL = 2.0
 
 # Màu sắc (BGR)
 COLORS = {
+    "glass": (206, 175, 70), "battery": (40, 60, 255), "cardboard": (70, 150, 190),
     "metal":   (0, 165, 255),
     "paper":   (255, 200, 0),
     "plastic": (0, 255, 100),
@@ -60,6 +56,7 @@ COLORS = {
 }
 
 LABEL_MAP_VI = {
+    "glass": "Thuy tinh", "battery": "Pin", "cardboard": "Bia carton",
     "metal": "Kim Loai",
     "paper": "Giay",
     "plastic": "Nhua",
@@ -73,117 +70,10 @@ LABEL_EMOJI = {
     "other": "❓"
 }
 
-# ImageNet normalization
-IMAGENET_MEAN = [0.485, 0.456, 0.406]
-IMAGENET_STD = [0.229, 0.224, 0.225]
 
-
-class PyTorchClassifier:
-    """Bộ phân loại PyTorch cho test webcam"""
-
-    def __init__(self):
-        self.model = None
-        self.labels = []
-        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        self.transform = None
-        self.img_size = 224
-
-        print(f"[Webcam] Device: {self.device}")
-        if torch.cuda.is_available():
-            print(f"[Webcam] GPU: {torch.cuda.get_device_name(0)}")
-
-        # Load labels
-        if os.path.exists(LABELS_PATH):
-            with open(LABELS_PATH, "r") as f:
-                self.labels = [line.strip() for line in f.readlines() if line.strip()]
-            print(f"[Webcam] Đã load labels: {self.labels}")
-        else:
-            self.labels = ["metal", "paper", "plastic"]
-            print(f"[Webcam] Dùng labels mặc định: {self.labels}")
-
-        # Setup transform
-        self.transform = transforms.Compose([
-            transforms.Resize(int(self.img_size * 1.14)),
-            transforms.CenterCrop(self.img_size),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-        ])
-
-        # Load model
-        model_path = MODEL_PATH if os.path.exists(MODEL_PATH) else FALLBACK_MODEL_PATH
-
-        if os.path.exists(model_path):
-            try:
-                checkpoint = torch.load(model_path, map_location=self.device, weights_only=False)
-
-                self.model = models.efficientnet_b0(weights=None)
-                num_classes = len(self.labels)
-                in_features = self.model.classifier[1].in_features
-                self.model.classifier = nn.Sequential(
-                    nn.Dropout(p=0.3, inplace=True),
-                    nn.Linear(in_features, 256),
-                    nn.ReLU(inplace=True),
-                    nn.BatchNorm1d(256),
-                    nn.Dropout(p=0.2),
-                    nn.Linear(256, num_classes)
-                )
-
-                self.model.load_state_dict(checkpoint['model_state_dict'])
-                self.model = self.model.to(self.device)
-                self.model.eval()
-
-                # Load normalization from checkpoint
-                if 'mean' in checkpoint and 'std' in checkpoint:
-                    self.transform = transforms.Compose([
-                        transforms.Resize(int(self.img_size * 1.14)),
-                        transforms.CenterCrop(self.img_size),
-                        transforms.ToTensor(),
-                        transforms.Normalize(mean=checkpoint['mean'], std=checkpoint['std']),
-                    ])
-
-                acc = checkpoint.get('accuracy', 'N/A')
-                print(f"[Webcam] ✅ Model loaded! Accuracy: {acc}")
-            except Exception as e:
-                print(f"[Webcam] ❌ Error loading model: {str(e)}")
-        else:
-            print(f"[Webcam] ⚠️ Model not found at {model_path}")
-            print(f"[Webcam] Run: python ai_server/train/train_model.py")
-
-    def predict(self, frame):
-        """Phân loại ảnh từ frame OpenCV (BGR)"""
-        if self.model is None:
-            return "none", 0.0, {}
-
-        try:
-            # BGR → RGB → PIL
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            pil_img = Image.fromarray(rgb_frame)
-
-            # Transform
-            img_tensor = self.transform(pil_img).unsqueeze(0).to(self.device)
-
-            # Inference
-            with torch.no_grad():
-                outputs = self.model(img_tensor)
-                probabilities = torch.softmax(outputs, dim=1)[0]
-
-            # Get results
-            confidence, best_idx = torch.max(probabilities, dim=0)
-            prediction = self.labels[best_idx.item()]
-            confidence = confidence.item()
-
-            # All class probabilities
-            probs = {self.labels[i]: float(probabilities[i]) for i in range(len(self.labels))}
-
-            # Threshold check
-            if confidence < CONFIDENCE_THRESHOLD:
-                prediction = "other"
-
-            return prediction, confidence, probs
-
-        except Exception as e:
-            print(f"[Webcam] Lỗi inference: {str(e)}")
-            return "none", 0.0, {}
+def predict_local(classifier, frame):
+    label, confidence, _ = classifier.predict(classifier.from_opencv_frame(frame))
+    return label, confidence, {}
 
 
 def predict_via_api(frame):
@@ -251,7 +141,7 @@ def draw_ui(frame, prediction, confidence, probs, stats, mode_auto, mode_api, fp
 
     # Panel thống kê (góc trên phải)
     stat_w = 200
-    stat_h = 100
+    stat_h = 170
     stat_x = w - stat_w - 10
     cv2.rectangle(overlay, (stat_x, 10), (w - 10, 10 + stat_h), (30, 30, 30), -1)
     cv2.rectangle(overlay, (stat_x, 10), (w - 10, 10 + stat_h), (100, 100, 100), 2)
@@ -260,7 +150,7 @@ def draw_ui(frame, prediction, confidence, probs, stats, mode_auto, mode_api, fp
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
 
     y_stat = 55
-    for cls in ["metal", "paper", "plastic", "other"]:
+    for cls in LABELS:
         count = stats.get(cls, 0)
         color = COLORS.get(cls, (200, 200, 200))
         label_vi = LABEL_MAP_VI.get(cls, cls)
@@ -311,10 +201,10 @@ def draw_ui(frame, prediction, confidence, probs, stats, mode_auto, mode_api, fp
 
 def main():
     print("=" * 60)
-    print("  WEBCAM TEST — Nhận diện rác bằng AI (PyTorch GPU)")
+    print("  WEBCAM TEST — Nhận diện rác bằng AI (PyTorch)")
     print("=" * 60)
 
-    classifier = PyTorchClassifier()
+    classifier = TrashClassifier()
 
     print(f"\n[Webcam] Đang mở camera (index={CAMERA_INDEX})...")
     cap = cv2.VideoCapture(CAMERA_INDEX)
@@ -333,7 +223,7 @@ def main():
     prediction = None
     confidence = 0.0
     probs = {}
-    stats = {"metal": 0, "paper": 0, "plastic": 0, "other": 0}
+    stats = dict.fromkeys(LABELS, 0)
     mode_auto = False
     mode_api = False
     last_auto_time = 0
@@ -346,7 +236,7 @@ def main():
     print("\n[Webcam] Sẵn sàng! Đưa rác trước camera và nhấn SPACE để phân loại.")
     print("[Webcam] Nhấn 'C' để bật auto mode, 'Q' để thoát.\n")
 
-    window_name = "Trash AI - Webcam Test (PyTorch GPU)"
+    window_name = "Trash AI - Webcam Test (PyTorch)"
 
     try:
         while True:
@@ -367,7 +257,7 @@ def main():
                 if mode_api:
                     prediction, confidence, _ = predict_via_api(frame)
                 else:
-                    prediction, confidence, probs = classifier.predict(frame)
+                    prediction, confidence, probs = predict_local(classifier, frame)
 
                 if prediction not in ("none", "error", "api_offline"):
                     stats[prediction] = stats.get(prediction, 0) + 1
@@ -395,7 +285,7 @@ def main():
                 if mode_api:
                     prediction, confidence, _ = predict_via_api(frame)
                 else:
-                    prediction, confidence, probs = classifier.predict(frame)
+                    prediction, confidence, probs = predict_local(classifier, frame)
 
                 if prediction not in ("none", "error", "api_offline"):
                     stats[prediction] = stats.get(prediction, 0) + 1
@@ -428,7 +318,7 @@ def main():
                 print(f"[Webcam] 💾 Đã lưu: {save_path}")
 
             elif key == ord('r'):
-                stats = {"metal": 0, "paper": 0, "plastic": 0, "other": 0}
+                stats = dict.fromkeys(LABELS, 0)
                 prediction = None
                 confidence = 0.0
                 probs = {}
@@ -446,7 +336,7 @@ def main():
         print("  THỐNG KÊ PHIÊN TEST")
         print("=" * 40)
         if total > 0:
-            for cls in ["metal", "paper", "plastic", "other"]:
+            for cls in LABELS:
                 count = stats.get(cls, 0)
                 pct = count / total * 100 if total > 0 else 0
                 emoji = LABEL_EMOJI.get(cls, "")

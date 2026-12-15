@@ -5,6 +5,9 @@ let donutChart = null;
 let barChart = null;
 
 const classColors = {
+  battery: '#e879f9',
+  cardboard: '#c08457',
+  glass: '#22d3ee',
   metal: '#10b981',
   paper: '#3b82f6',
   plastic: '#f59e0b',
@@ -12,6 +15,9 @@ const classColors = {
 };
 
 const classLabelsVi = {
+  battery: 'Pin',
+  cardboard: 'Bìa carton',
+  glass: 'Thủy tinh',
   metal: 'Kim Loại 🥫',
   paper: 'Giấy 📄',
   plastic: 'Nhựa ♻️',
@@ -33,6 +39,9 @@ function initClock() {
 // CHART UTILITIES
 // ─────────────────────────────────────────────────────────────
 function initCharts(initialStats) {
+  if (typeof Chart === 'undefined') return;
+  donutChart?.destroy();
+  barChart?.destroy();
   const labels = Object.keys(initialStats).map(key => classLabelsVi[key] || key);
   const dataValues = Object.values(initialStats);
   const backgroundColors = Object.keys(initialStats).map(key => classColors[key] || '#ccc');
@@ -479,6 +488,8 @@ function initTabsAndUpload() {
   const uploadPreview = document.getElementById('upload-preview');
   const removePreview = document.getElementById('remove-preview');
   const uploadLoader = document.getElementById('upload-loader');
+  let uploading = false;
+  let previewUrl;
 
   // Trigger file selection
   browseBtn.addEventListener('click', (e) => {
@@ -528,8 +539,11 @@ function initTabsAndUpload() {
   });
 
   function resetUploadZone() {
+    if (uploading) return;
     fileInput.value = '';
-    uploadPreview.src = '';
+    uploadPreview.removeAttribute('src');
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
     previewContainer.classList.add('hidden');
     dropzonePrompt.classList.remove('hidden');
     uploadLoader.classList.add('hidden');
@@ -537,20 +551,24 @@ function initTabsAndUpload() {
 
   // Handle classification upload
   async function handleImageUpload(file) {
+    if (uploading) return;
     if (!file.type.startsWith('image/')) {
       alert('Vui lòng tải lên tệp hình ảnh hợp lệ (PNG, JPG, JPEG)!');
       return;
     }
 
-    // Display image preview immediately
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      uploadPreview.src = e.target.result;
-      dropzonePrompt.classList.add('hidden');
-      previewContainer.classList.remove('hidden');
-      uploadLoader.classList.remove('hidden'); // Show spinner
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 12 * 1024 * 1024) {
+      alert('Vui lòng chọn ảnh nhỏ hơn hoặc bằng 12 MB.');
+      return;
+    }
+    uploading = true;
+    removePreview.disabled = true;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    uploadPreview.src = previewUrl;
+    dropzonePrompt.classList.add('hidden');
+    previewContainer.classList.remove('hidden');
+    uploadLoader.classList.remove('hidden');
 
     // Prepare FormData
     const formData = new FormData();
@@ -563,11 +581,10 @@ function initTabsAndUpload() {
         body: formData
       });
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
       const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
       console.log('[Upload Test] Kết quả:', data);
       
       // Update UI immediately (WebSocket also broadcasts, but this gives immediate local feedback)
@@ -584,9 +601,11 @@ function initTabsAndUpload() {
       }
     } catch (err) {
       console.error('[Upload Test] Lỗi kết nối hoặc xử lý:', err);
-      alert('Không thể kết nối đến server AI để phân loại rác.');
+      alert(`Không phân loại được ảnh. ${err.message}`);
     } finally {
-      uploadLoader.classList.add('hidden'); // Hide spinner
+      uploading = false;
+      removePreview.disabled = false;
+      uploadLoader.classList.add('hidden');
     }
   }
 }

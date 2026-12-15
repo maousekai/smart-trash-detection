@@ -1,0 +1,29 @@
+{
+  "architecture": "resnet18",
+  "manifest_sha256": "cbb9d8fbec9bc6ce4f57dcf8b9e7a2134ef30b05db222c00a18765b98334d608",
+  "checkpoint_sha256": "62f54552b3aebb1b4c8478a2108420783dbba661edb6728f303c0c35e5297b5b",
+  "validation_macro_f1": 0.6523284722432828,
+  "validation": {
+    "accuracy": 0.7275541795665634,
+    "macro_f1": 0.6927955008203371
+  },
+  "inference": {
+    "views": 2,
+    "prior_strength": 1.0,
+    "bias": [
+      -0.6586361527442932,
+      -0.2948685884475708,
+      0.0626981109380722,
+      -0.4699174165725708,
+      -0.29243844747543335,
+      -0.14804396033287048,
+      0.8916783332824707
+    ]
+  },
+  "calibration": {
+    "threshold": 0.73,
+    "accepted": 720,
+    "total": 1292,
+    "precision": 0.9027777910232544
+  }
+}
